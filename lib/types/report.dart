@@ -4,7 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class SavedReport {
   final String category;
   final DateTime createdAt;
-  final String projectTitle;
+  final String reportTitle;
   final String status;
   final String summary;
   final DateTime updatedAt;
@@ -20,7 +20,7 @@ class SavedReport {
   SavedReport({
     required this.category,
     required this.createdAt,
-    required this.projectTitle,
+    required this.reportTitle,
     required this.status,
     required this.summary,
     required this.updatedAt,
@@ -40,7 +40,7 @@ class SavedReport {
     return SavedReport(
         category: data['category'] ?? '',
         createdAt: (data['createdAt'] as Timestamp).toDate(),
-        projectTitle: data['projectTitle'] ?? '',
+        reportTitle: data['reportTitle'] ?? '',
         status: data['status'] ?? '',
         summary: data['summary'] ?? '',
         updatedAt: (data['updatedAt'] as Timestamp).toDate(),

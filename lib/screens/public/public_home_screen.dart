@@ -198,7 +198,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
       // 2. Check Search Text
       String search = _searchQuery.toLowerCase();
       bool searchMatches = _searchQuery.isEmpty ||
-          report.projectTitle.toString().toLowerCase().contains(search) ||
+          report.reportTitle.toString().toLowerCase().contains(search) ||
           report.author.toString().toLowerCase().contains(search) ||
           report.status.toString().toLowerCase().contains(search);
 
@@ -544,7 +544,7 @@ class _FeaturedReportCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                report.projectTitle,
+                report.reportTitle,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.poppins(
@@ -659,7 +659,7 @@ class _ReportCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          report.projectTitle,
+                          report.reportTitle,
                           style: GoogleFonts.poppins(
                             fontWeight: FontWeight.w600,
                             fontSize: 15,

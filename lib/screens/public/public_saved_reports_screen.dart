@@ -52,7 +52,7 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
       bool matchesFilter =
           _selectedFilter == 'All' || report.category == _selectedFilter;
       bool matchesSearch = _searchQuery.isEmpty ||
-          report.projectTitle
+          report.reportTitle
               .toString()
               .toLowerCase()
               .contains(_searchQuery.toLowerCase());
@@ -67,9 +67,9 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
         case SortOption.oldest:
           return a.createdAt.compareTo(b.createdAt); 
         case SortOption.aToZ:
-          return a.projectTitle.compareTo(b.projectTitle);     
+          return a.reportTitle.compareTo(b.reportTitle);
         case SortOption.zToA:
-          return b.projectTitle.compareTo(a.projectTitle);     
+          return b.reportTitle.compareTo(a.reportTitle);
       }
     });
 
@@ -414,7 +414,7 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
                           ),
                         ),
                         Text(
-                          report.projectTitle,
+                          report.reportTitle,
                           style: GoogleFonts.poppins(
                             fontWeight: FontWeight.w600,
                             fontSize: 16,

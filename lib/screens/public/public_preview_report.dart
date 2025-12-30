@@ -60,7 +60,7 @@ class _PublicPreviewReportScreenState extends State<PublicPreviewReportScreen> {
   void _shareReport() async {
     try {
       final String reportId = widget.report.id ?? '0';
-      final String reportTitle = widget.report.projectTitle ?? 'Report';
+      final String reportTitle = widget.report.reportTitle ?? 'Report';
       final String reportAuthor = widget.report.author ?? 'Unknown';
       final String reportDescription = widget.report.summary ?? 'No description available';
       
@@ -111,7 +111,7 @@ Shared via GoReport
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 pw.Text(
-                  widget.report.projectTitle ?? 'Report',
+                  widget.report.reportTitle ?? 'Report',
                   style: pw.TextStyle(
                     fontSize: 24,
                     fontWeight: pw.FontWeight.bold,
@@ -248,7 +248,7 @@ Shared via GoReport
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          widget.report.projectTitle ?? 'Report Title',
+          widget.report.reportTitle ?? 'Report Title',
           style: GoogleFonts.poppins(
             fontSize: 22,
             fontWeight: FontWeight.bold,
