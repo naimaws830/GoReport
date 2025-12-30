@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 // --- IMPORTS ---
+import '../../types/report.dart';
+import '../../utils/database.dart';
 import 'public_saved_reports_screen.dart';
 import 'public_profile_screen.dart';
 import 'public_preview_report.dart';
@@ -33,127 +35,146 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
   
   Key _listKey = UniqueKey();
 
+  late List<SavedReport> _allReports = [];
+
+  Future<void> getReports() async {
+    final querySnapshot = await db.collection("reports").get();
+
+    final result = querySnapshot.docs
+        .map((doc) => SavedReport.fromMap(doc.data()))
+        .toList();
+
+    setState(() {
+      _allReports = result;
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    getReports();
+  }
   // --- EXPANDED DUMMY DATA (Scalability Test) ---
-  final List<Map<String, dynamic>> _allReports = [
-    {
-      "id": "1",
-      "title": "Mobile App UI/UX Overhaul",
-      "type": "Project",
-      "status": "Published",
-      "created": "2025-05-12",
-      "downloads": 120,
-      "visibility": "Public",
-      "author": "Raynold K",
-      "description": "Complete redesign documentation including wireframes and high-fidelity prototypes.",
-      "isSaved": true,
-      "isExpanded": false,
-      "isFeatured": true, // New field for highlighted cards
-    },
-    {
-      "id": "2",
-      "title": "Q2 Financial Statement",
-      "type": "Financial",
-      "status": "Published",
-      "created": "2025-05-10",
-      "downloads": 85,
-      "visibility": "Public",
-      "author": "Finance Dept",
-      "description": "Quarterly financial breakdown and budget allocation for Q3.",
-      "isSaved": false,
-      "isExpanded": false,
-    },
-    {
-      "id": "3",
-      "title": "Community Outreach Event",
-      "type": "Event",
-      "status": "Draft",
-      "created": "2025-05-08",
-      "downloads": 0,
-      "visibility": "Private",
-      "author": "Sarah J",
-      "description": "Planning draft for the upcoming charity run in Kuching.",
-      "isSaved": false,
-      "isExpanded": false,
-    },
-    {
-      "id": "4",
-      "title": "Server Migration Log",
-      "type": "Technical",
-      "status": "Ongoing",
-      "created": "2025-05-05",
-      "downloads": 12,
-      "visibility": "Internal",
-      "author": "DevOps Team",
-      "description": "Live log of the AWS migration process.",
-      "isSaved": true,
-      "isExpanded": false,
-    },
-    {
-      "id": "5",
-      "title": "Annual Board Meeting Minutes",
-      "type": "Meeting",
-      "status": "Published",
-      "created": "2025-04-20",
-      "downloads": 45,
-      "visibility": "Public",
-      "author": "Secretary",
-      "description": "Official minutes from the annual general meeting held at HQ.",
-      "isSaved": false,
-      "isExpanded": false,
-    },
-    {
-      "id": "6",
-      "title": "Marketing Campaign 2025",
-      "type": "Project",
-      "status": "Progress",
-      "created": "2025-04-15",
-      "downloads": 30,
-      "visibility": "Public",
-      "author": "Marketing",
-      "description": "Strategy for social media rollout and influencer partnerships.",
-      "isSaved": false,
-      "isExpanded": false,
-    },
-    {
-      "id": "7",
-      "title": "Safety Inspection Report",
-      "type": "Visit",
-      "status": "Published",
-      "created": "2025-03-10",
-      "downloads": 15,
-      "visibility": "Public",
-      "author": "Safety Officer",
-      "description": "Site visit report regarding fire safety compliance.",
-      "isSaved": false,
-      "isExpanded": false,
-    },
-    {
-      "id": "8",
-      "title": "Internship Program Review",
-      "type": "HR",
-      "status": "Draft",
-      "created": "2025-02-28",
-      "downloads": 5,
-      "visibility": "Internal",
-      "author": "HR Manager",
-      "description": "Performance review of the Spring 2025 intern batch.",
-      "isSaved": false,
-      "isExpanded": false,
-    },
-    {
-      "id": "9",
-      "title": "Sustainability Initiative",
-      "type": "Project",
-      "status": "Ongoing",
-      "created": "2025-05-11",
-      "downloads": 22,
-      "visibility": "Public",
-      "author": "Green Team",
-      "description": "Progress on solar panel installation.",
-      "isSaved": true,
-      "isExpanded": false,
-    },
-  ];
+  // final List<Map<String, dynamic>> _allReports = [
+  //   {
+  //     "id": "1",
+  //     "title": "Mobile App UI/UX Overhaul",
+  //     "type": "Project",
+  //     "status": "Published",
+  //     "created": "2025-05-12",
+  //     "downloads": 120,
+  //     "visibility": "Public",
+  //     "author": "Raynold K",
+  //     "description": "Complete redesign documentation including wireframes and high-fidelity prototypes.",
+  //     "isSaved": true,
+  //     "isExpanded": false,
+  //     "isFeatured": true, // New field for highlighted cards
+  //   },
+  //   {
+  //     "id": "2",
+  //     "title": "Q2 Financial Statement",
+  //     "type": "Financial",
+  //     "status": "Published",
+  //     "created": "2025-05-10",
+  //     "downloads": 85,
+  //     "visibility": "Public",
+  //     "author": "Finance Dept",
+  //     "description": "Quarterly financial breakdown and budget allocation for Q3.",
+  //     "isSaved": false,
+  //     "isExpanded": false,
+  //   },
+  //   {
+  //     "id": "3",
+  //     "title": "Community Outreach Event",
+  //     "type": "Event",
+  //     "status": "Draft",
+  //     "created": "2025-05-08",
+  //     "downloads": 0,
+  //     "visibility": "Private",
+  //     "author": "Sarah J",
+  //     "description": "Planning draft for the upcoming charity run in Kuching.",
+  //     "isSaved": false,
+  //     "isExpanded": false,
+  //   },
+  //   {
+  //     "id": "4",
+  //     "title": "Server Migration Log",
+  //     "type": "Technical",
+  //     "status": "Ongoing",
+  //     "created": "2025-05-05",
+  //     "downloads": 12,
+  //     "visibility": "Internal",
+  //     "author": "DevOps Team",
+  //     "description": "Live log of the AWS migration process.",
+  //     "isSaved": true,
+  //     "isExpanded": false,
+  //   },
+  //   {
+  //     "id": "5",
+  //     "title": "Annual Board Meeting Minutes",
+  //     "type": "Meeting",
+  //     "status": "Published",
+  //     "created": "2025-04-20",
+  //     "downloads": 45,
+  //     "visibility": "Public",
+  //     "author": "Secretary",
+  //     "description": "Official minutes from the annual general meeting held at HQ.",
+  //     "isSaved": false,
+  //     "isExpanded": false,
+  //   },
+  //   {
+  //     "id": "6",
+  //     "title": "Marketing Campaign 2025",
+  //     "type": "Project",
+  //     "status": "Progress",
+  //     "created": "2025-04-15",
+  //     "downloads": 30,
+  //     "visibility": "Public",
+  //     "author": "Marketing",
+  //     "description": "Strategy for social media rollout and influencer partnerships.",
+  //     "isSaved": false,
+  //     "isExpanded": false,
+  //   },
+  //   {
+  //     "id": "7",
+  //     "title": "Safety Inspection Report",
+  //     "type": "Visit",
+  //     "status": "Published",
+  //     "created": "2025-03-10",
+  //     "downloads": 15,
+  //     "visibility": "Public",
+  //     "author": "Safety Officer",
+  //     "description": "Site visit report regarding fire safety compliance.",
+  //     "isSaved": false,
+  //     "isExpanded": false,
+  //   },
+  //   {
+  //     "id": "8",
+  //     "title": "Internship Program Review",
+  //     "type": "HR",
+  //     "status": "Draft",
+  //     "created": "2025-02-28",
+  //     "downloads": 5,
+  //     "visibility": "Internal",
+  //     "author": "HR Manager",
+  //     "description": "Performance review of the Spring 2025 intern batch.",
+  //     "isSaved": false,
+  //     "isExpanded": false,
+  //   },
+  //   {
+  //     "id": "9",
+  //     "title": "Sustainability Initiative",
+  //     "type": "Project",
+  //     "status": "Ongoing",
+  //     "created": "2025-05-11",
+  //     "downloads": 22,
+  //     "visibility": "Public",
+  //     "author": "Green Team",
+  //     "description": "Progress on solar panel installation.",
+  //     "isSaved": true,
+  //     "isExpanded": false,
+  //   },
+  // ];
 
   // Categories for the Filter Chips
   final List<String> _categories = [
@@ -168,39 +189,39 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
 
   // --- LOGIC ---
 
-  List<Map<String, dynamic>> get _filteredReports {
+  List<SavedReport> get _filteredReports {
     return _allReports.where((report) {
       // 1. Check Category
       bool categoryMatches = _selectedCategory == 'All' || 
-                             report['type'] == _selectedCategory;
+                             report.category == _selectedCategory;
       
       // 2. Check Search Text
       String search = _searchQuery.toLowerCase();
       bool searchMatches = _searchQuery.isEmpty ||
-          report['title'].toString().toLowerCase().contains(search) ||
-          report['author'].toString().toLowerCase().contains(search) ||
-          report['status'].toString().toLowerCase().contains(search);
+          report.projectTitle.toString().toLowerCase().contains(search) ||
+          report.author.toString().toLowerCase().contains(search) ||
+          report.status.toString().toLowerCase().contains(search);
 
       return categoryMatches && searchMatches;
     }).toList();
   }
 
-  int get _savedCount => _allReports.where((r) => r['isSaved'] == true).length;
+  int get _savedCount => _allReports.where((r) => r.isSaved == true).length;
 
   void _toggleSaveReport(String reportId) {
     setState(() {
-      int index = _allReports.indexWhere((r) => r['id'] == reportId);
+      int index = _allReports.indexWhere((r) => r.id == reportId);
       if (index != -1) {
-        _allReports[index]['isSaved'] = !(_allReports[index]['isSaved'] ?? false);
+        _allReports[index].isSaved = !(_allReports[index].isSaved ?? false);
       }
     });
   }
 
   void _toggleExpandReport(String reportId) {
     setState(() {
-      int index = _allReports.indexWhere((r) => r['id'] == reportId);
+      int index = _allReports.indexWhere((r) => r.id == reportId);
       if (index != -1) {
-        _allReports[index]['isExpanded'] = !(_allReports[index]['isExpanded'] ?? false);
+        _allReports[index].isExpanded = !(_allReports[index].isExpanded ?? false);
       }
     });
   }
@@ -222,7 +243,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
         return _buildHomeView();
       case 1:
         // Pass filtered saved list to Saved Screen
-        final savedItems = _allReports.where((r) => r['isSaved'] == true).toList();
+        final savedItems = _allReports.where((r) => r.isSaved == true).toList();
         return PublicSavedReportsScreen(
           savedReports: savedItems, 
           onToggleSave: (id) {
@@ -338,9 +359,9 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
                       height: 190,
                       child: PageView.builder(
                         controller: PageController(viewportFraction: 0.9),
-                        itemCount: _allReports.where((r) => r['isFeatured'] == true).length,
+                        itemCount: _allReports.where((r) => r.isFeatured == true).length,
                         itemBuilder: (context, index) {
-                          final featured = _allReports.where((r) => r['isFeatured'] == true).toList()[index];
+                          final featured = _allReports.where((r) => r.isFeatured == true).toList()[index];
                           return Padding(
                             padding: const EdgeInsets.only(right: 10),
                             child: _FeaturedReportCard(report: featured),
@@ -403,8 +424,8 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
                           return _ReportCard(
                             report: report,
                             onToggleSave: () {
-                              _toggleSaveReport(report['id']);
-                              bool isSaved = report['isSaved'];
+                              _toggleSaveReport(report.id);
+                              bool isSaved = report.isSaved;
                               ScaffoldMessenger.of(context).clearSnackBars();
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
@@ -415,7 +436,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
                                 ),
                               );
                             },
-                            onToggleExpand: () => _toggleExpandReport(report['id']),
+                            onToggleExpand: () => _toggleExpandReport(report.id),
                           );
                         },
                         childCount: _filteredReports.length,
@@ -475,9 +496,9 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
 // --- WIDGETS ---
 
 class _FeaturedReportCard extends StatelessWidget {
-  final Map<String, dynamic> report;
+  final SavedReport report;
   const _FeaturedReportCard({required this.report});
-
+  
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -523,7 +544,7 @@ class _FeaturedReportCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                report['title'],
+                report.projectTitle,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.poppins(
@@ -534,7 +555,7 @@ class _FeaturedReportCard extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                report['description'],
+                report.summary,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.poppins(
@@ -561,7 +582,7 @@ class _FeaturedReportCard extends StatelessWidget {
 }
 
 class _ReportCard extends StatelessWidget {
-  final Map<String, dynamic> report;
+  final SavedReport report;
   final VoidCallback onToggleSave;
   final VoidCallback onToggleExpand;
 
@@ -573,9 +594,9 @@ class _ReportCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isExpanded = report['isExpanded'] ?? false;
-    final isSaved = report['isSaved'] ?? false;
-    final status = report['status'];
+    final isExpanded = report.isExpanded ?? false;
+    final isSaved = report.isSaved ?? false;
+    final status = report.status;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
@@ -611,12 +632,12 @@ class _ReportCard extends StatelessWidget {
                     width: 48,
                     height: 48,
                     decoration: BoxDecoration(
-                      color: _getTypeColor(report['type']).withOpacity(0.1),
+                      color: _getTypeColor(report.category).withOpacity(0.1),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(
-                      _getTypeIcon(report['type']),
-                      color: _getTypeColor(report['type']),
+                      _getTypeIcon(report.category),
+                      color: _getTypeColor(report.category),
                       size: 24,
                     ),
                   ),
@@ -631,14 +652,14 @@ class _ReportCard extends StatelessWidget {
                             _StatusBadge(status: status),
                             const Spacer(),
                             Text(
-                              report['created'],
+                              report.createdAt.toString(),
                               style: GoogleFonts.poppins(fontSize: 11, color: Colors.grey[400]),
                             ),
                           ],
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          report['title'],
+                          report.projectTitle,
                           style: GoogleFonts.poppins(
                             fontWeight: FontWeight.w600,
                             fontSize: 15,
@@ -647,7 +668,7 @@ class _ReportCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${report['author']} • ${report['type']}',
+                          '${report.author} • ${report.category}',
                           style: GoogleFonts.poppins(
                             fontSize: 12,
                             color: Colors.grey[500],
@@ -689,15 +710,15 @@ class _ReportCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                        Text(
-                        report['description'] ?? "No description",
+                        report.summary ?? "No description",
                         style: GoogleFonts.poppins(fontSize: 13, color: Colors.grey[600], height: 1.5),
                       ),
                       const SizedBox(height: 16),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          _StatIcon(Icons.download_rounded, "${report['downloads']} DLs"),
-                          _StatIcon(Icons.visibility_outlined, report['visibility']),
+                          _StatIcon(Icons.download_rounded, "${report.downloads} DLs"),
+                          _StatIcon(Icons.visibility_outlined, report.visibility),
                           SizedBox(
                             height: 36,
                             child: ElevatedButton(

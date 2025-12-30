@@ -37,7 +37,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
   Future<void> _loadProfileData() async {
     final prefs = await SharedPreferences.getInstance();
     setState(() {
-      _name = prefs.getString('userName') ?? 'Raynold Anak Kabai';
+      _name = prefs.getString('userName') ?? 'raynold Anak Kabai';
       _email = prefs.getString('userEmail') ?? '100853@siswa.unimas.my';
       
       String? imagePath = prefs.getString('userImagePath');

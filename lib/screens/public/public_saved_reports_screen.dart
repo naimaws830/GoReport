@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_report/types/report.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'public_preview_report.dart'; 
 
@@ -10,7 +11,7 @@ const Color kLightBg = Color(0xFFF8F9FD);
 
 class PublicSavedReportsScreen extends StatefulWidget {
   // 1. Accept the data and the function from the parent
-  final List<Map<String, dynamic>> savedReports;
+  final List<SavedReport>savedReports;
   final Function(String) onToggleSave;
 
   const PublicSavedReportsScreen({
@@ -45,13 +46,13 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
   // Note: We removed the hardcoded _allReports. 
   // We now use widget.savedReports
 
-  List<Map<String, dynamic>> get _filteredReports {
+  List<SavedReport> get _filteredReports {
     // 1. Filter
     var reports = widget.savedReports.where((report) {
       bool matchesFilter =
-          _selectedFilter == 'All' || report['type'] == _selectedFilter;
+          _selectedFilter == 'All' || report.category == _selectedFilter;
       bool matchesSearch = _searchQuery.isEmpty ||
-          report['title']
+          report.projectTitle
               .toString()
               .toLowerCase()
               .contains(_searchQuery.toLowerCase());
@@ -62,13 +63,13 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
     reports.sort((a, b) {
       switch (_currentSort) {
         case SortOption.newest:
-          return b['created'].compareTo(a['created']); 
+          return b.createdAt.compareTo(a.createdAt); 
         case SortOption.oldest:
-          return a['created'].compareTo(b['created']); 
+          return a.createdAt.compareTo(b.createdAt); 
         case SortOption.aToZ:
-          return a['title'].compareTo(b['title']);     
+          return a.projectTitle.compareTo(b.projectTitle);     
         case SortOption.zToA:
-          return b['title'].compareTo(a['title']);     
+          return b.projectTitle.compareTo(a.projectTitle);     
       }
     });
 
@@ -357,9 +358,9 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
     );
   }
 
-  Widget _buildReportCard(Map<String, dynamic> report) {
+  Widget _buildReportCard(SavedReport report) {
     // Check local expansion state
-    final isExpanded = _expandedIds.contains(report['id']);
+    final isExpanded = _expandedIds.contains(report.id);
     // Since this is the saved screen, it is always saved
     const isSaved = true; 
 
@@ -384,7 +385,7 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
       child: Column(
         children: [
           InkWell(
-            onTap: () => _toggleExpandReport(report['id']),
+            onTap: () => _toggleExpandReport(report.id),
             borderRadius: BorderRadius.circular(16),
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -400,20 +401,20 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
                           margin: const EdgeInsets.only(bottom: 8),
                           decoration: BoxDecoration(
                             color:
-                                _getStatusColor(report['status']).withOpacity(0.1),
+                                _getStatusColor(report.status).withOpacity(0.1),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            report['status'].toUpperCase(),
+                            report.status.toUpperCase(),
                             style: GoogleFonts.poppins(
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
-                              color: _getStatusColor(report['status']),
+                              color: _getStatusColor(report.status),
                             ),
                           ),
                         ),
                         Text(
-                          report['title'],
+                          report.projectTitle,
                           style: GoogleFonts.poppins(
                             fontWeight: FontWeight.w600,
                             fontSize: 16,
@@ -422,7 +423,7 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          report['type'],
+                          report.category,
                           style: GoogleFonts.poppins(
                             fontSize: 13,
                             color: Colors.grey[500],
@@ -438,7 +439,7 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
                           Icons.bookmark, // Always filled in saved screen
                           color: primaryGreen, 
                         ),
-                        onPressed: () => _handleToggleSave(report['id']),
+                        onPressed: () => _handleToggleSave(report.id),
                       ),
                       AnimatedRotation(
                         turns: isExpanded ? 0.5 : 0,
@@ -465,7 +466,7 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
     );
   }
 
-  Widget _buildExpandedContent(Map<String, dynamic> report) {
+  Widget _buildExpandedContent(SavedReport report) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Column(
@@ -473,13 +474,13 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
         children: [
           Divider(color: Colors.grey[100]),
           const SizedBox(height: 8),
-          _buildDetailRow('Created', report['created'], Icons.calendar_today),
-          _buildDetailRow('Author', report['author'], Icons.person_outline),
-          _buildDetailRow('Downloads', '${report['downloads']}', Icons.download),
-          if (report['description'] != null) ...[
+          _buildDetailRow('Created', report.createdAt.toString(), Icons.calendar_today),
+          _buildDetailRow('Author', report.author, Icons.person_outline),
+          _buildDetailRow('Downloads', '${report.downloads}', Icons.download),
+          if (report.summary!= null) ...[
             const SizedBox(height: 12),
             Text(
-              report['description'],
+              report.summary,
               style: GoogleFonts.poppins(
                 fontSize: 13,
                 color: Colors.grey[600],

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_report/types/report.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:printing/printing.dart';
@@ -12,7 +13,7 @@ const Color kBlue = Color(0xFF2962FF);
 const Color kLightBg = Color(0xFFF8F9FD);
 
 class PublicPreviewReportScreen extends StatefulWidget {
-  final Map<String, dynamic> report;
+  final SavedReport report;
 
   const PublicPreviewReportScreen({super.key, required this.report});
 
@@ -28,8 +29,8 @@ class _PublicPreviewReportScreenState extends State<PublicPreviewReportScreen> {
   @override
   void initState() {
     super.initState();
-    _isSaved = widget.report['isSaved'] ?? false;
-    _totalPages = widget.report['pages'] ?? 8;
+    _isSaved = widget.report.isSaved ?? false;
+    _totalPages = widget.report.pages ?? 8;
   }
 
   void _toggleSave() {
@@ -58,10 +59,10 @@ class _PublicPreviewReportScreenState extends State<PublicPreviewReportScreen> {
   // --- UPDATED SHARE FUNCTION WITH URL ---
   void _shareReport() async {
     try {
-      final String reportId = widget.report['id'] ?? '0';
-      final String reportTitle = widget.report['title'] ?? 'Report';
-      final String reportAuthor = widget.report['author'] ?? 'Unknown';
-      final String reportDescription = widget.report['description'] ?? 'No description available';
+      final String reportId = widget.report.id ?? '0';
+      final String reportTitle = widget.report.projectTitle ?? 'Report';
+      final String reportAuthor = widget.report.author ?? 'Unknown';
+      final String reportDescription = widget.report.summary ?? 'No description available';
       
       // Mock URL generation (Replace with your actual website/deep link scheme later)
       final String reportUrl = 'https://goreport.app/view/$reportId';
@@ -70,8 +71,8 @@ class _PublicPreviewReportScreenState extends State<PublicPreviewReportScreen> {
 📄 $reportTitle
 
 👤 Author: $reportAuthor
-📅 Created: ${widget.report['created'] ?? 'N/A'}
-⬇️ Downloads: ${widget.report['downloads'] ?? 0}
+📅 Created: ${widget.report.createdAt ?? 'N/A'}
+⬇️ Downloads: ${widget.report.downloads ?? 0}
 
 $reportDescription
 
@@ -110,18 +111,18 @@ Shared via GoReport
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 pw.Text(
-                  widget.report['title'] ?? 'Report',
+                  widget.report.projectTitle ?? 'Report',
                   style: pw.TextStyle(
                     fontSize: 24,
                     fontWeight: pw.FontWeight.bold,
                   ),
                 ),
                 pw.SizedBox(height: 20),
-                pw.Text('Author: ${widget.report['author'] ?? 'Unknown'}'),
-                pw.Text('Created: ${widget.report['created'] ?? 'N/A'}'),
-                pw.Text('Status: ${widget.report['status'] ?? 'N/A'}'),
-                pw.Text('Downloads: ${widget.report['downloads'] ?? 0}'),
-                pw.Text('Visibility: ${widget.report['visibility'] ?? 'Public'}'),
+                pw.Text('Author: ${widget.report.author ?? 'Unknown'}'),
+                pw.Text('Created: ${widget.report.createdAt ?? 'N/A'}'),
+                pw.Text('Status: ${widget.report.status ?? 'N/A'}'),
+                pw.Text('Downloads: ${widget.report.downloads ?? 0}'),
+                pw.Text('Visibility: ${widget.report.visibility ?? 'Public'}'),
                 pw.SizedBox(height: 20),
                 pw.Divider(),
                 pw.SizedBox(height: 20),
@@ -134,7 +135,7 @@ Shared via GoReport
                 ),
                 pw.SizedBox(height: 10),
                 pw.Text(
-                  widget.report['description'] ?? 'No description available',
+                  widget.report.summary ?? 'No description available',
                   style: const pw.TextStyle(fontSize: 12),
                 ),
                 pw.SizedBox(height: 30),
@@ -247,7 +248,7 @@ Shared via GoReport
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          widget.report['title'] ?? 'Report Title',
+          widget.report.projectTitle ?? 'Report Title',
           style: GoogleFonts.poppins(
             fontSize: 22,
             fontWeight: FontWeight.bold,
@@ -256,7 +257,7 @@ Shared via GoReport
         ),
         const SizedBox(height: 8),
         Text(
-          widget.report['description'] ??
+          widget.report.summary ??
               'Comprehensive analysis and research findings from extensive data collection, user interviews, and market analysis sessions.',
           style: GoogleFonts.poppins(
             fontSize: 14,
@@ -288,7 +289,7 @@ Shared via GoReport
             child: _buildMetadataItem(
               Icons.calendar_today,
               'Created',
-              widget.report['created'] ?? 'Jan 11, 2025',
+              widget.report.createdAt.toString() ?? 'Jan 11, 2025',
             ),
           ),
           Container(
@@ -300,7 +301,7 @@ Shared via GoReport
             child: _buildMetadataItem(
               Icons.person_outline,
               'Author',
-              widget.report['author'] ?? 'Raynold K',
+              widget.report.author ?? 'Raynold K',
             ),
           ),
         ],
