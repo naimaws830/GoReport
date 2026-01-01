@@ -5,8 +5,11 @@ import 'package:shimmer/shimmer.dart'; // For loading skeleton effect
 import 'package:google_fonts/google_fonts.dart'; // For custom typography
 import 'package:intl/intl.dart'; // For date formatting
 
+// --- FIREBASE IMPORTS ---
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 // --- SCREENS IMPORTS ---
-// Ensure these files exist in your project structure
 import 'admin_profile_screen.dart';
 import 'admin_program_schedule.dart';
 import 'admin_notification_screen.dart';
@@ -18,16 +21,15 @@ import '../common/change_language_screen.dart';
 import '../../services/language_service.dart';
 
 // --- CONSTANTS & THEME ---
-// Defining a consistent color palette for the Admin Dashboard
-const Color kPrimaryGreen = Color(0xFF67E83D); // Vibrant Green for Primary Actions
-const Color kDarkBlue = Color(0xFF1E1E2C);     // Deep Blue for Text/Headers
-const Color kCyan = Color(0xFF00BFA5);         // Accent for Secondary Status
-const Color kOrange = Color(0xFFFFA726);       // Accent for Alerts/Warnings
-const Color kYellow = Color(0xFFFFD54F);       // Accent for Highlights
-const Color kLightBg = Color(0xFFF8F9FD);      // Light Grey-Blue for Background
+const Color kPrimaryGreen = Color(0xFF67E83D); 
+const Color kDarkBlue = Color(0xFF1E1E2C);     
+const Color kCyan = Color(0xFF00BFA5);         
+const Color kOrange = Color(0xFFFFA726);       
+const Color kYellow = Color(0xFFFFD54F);       
+const Color kLightBg = Color(0xFFF8F9FD);      
+const Color kRed = Color(0xFFFF5252);
 
 /// The Main Dashboard Screen for the Admin User.
-/// Handles navigation between sub-screens (Home, List, Docs, Profile).
 class AdminHomeScreen extends StatefulWidget {
   const AdminHomeScreen({super.key});
 
@@ -39,110 +41,190 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
     with SingleTickerProviderStateMixin {
   
   // -- State Variables --
-  int _selectedIndex = 0; // Tracks the currently active bottom nav tab
-  bool _isLoading = true; // Controls the initial skeleton loading state
+  int _selectedIndex = 0; 
+  bool _isLoading = true; 
 
-  // -- Mock Data --
-  // A local list representing the database of recent reports.
-  // In a real app, this would be fetched from a backend service.
-  final List<Map<String, dynamic>> _dashboardReports = [
-    {
-      "id": "1",
-      "title": "Mobile App Design",
-      "type": "Project",
-      "status": "Published",
-      "date": "2025-02-05",
-      "downloads": 89,
-      "visibility": "Public",
-      "isActive": true,
-      "isExpanded": false, // Controls card expansion
-    },
-    {
-      "id": "2",
-      "title": "UI/UX Research",
-      "type": "Progress",
-      "status": "Draft",
-      "date": "2025-02-01",
-      "downloads": 0,
-      "visibility": "Private",
-      "isActive": false,
-      "isExpanded": false,
-    },
-    {
-      "id": "3",
-      "title": "Monthly Board",
-      "type": "Event",
-      "status": "Ongoing",
-      "date": "2025-01-28",
-      "downloads": 12,
-      "visibility": "Team",
-      "isActive": true,
-      "isExpanded": false,
-    },
-  ];
+  // -- User & Greeting State --
+  String _userName = 'Admin';
+  String _greeting = 'Hello';
+
+  // -- Real Data Variables --
+  List<Map<String, dynamic>> _recentReports = [];
+  Map<String, int> _statusCounts = {
+    'Total': 0,
+    'Published': 0,
+    'Draft': 0,
+    'Ongoing': 0,
+  };
+  Map<String, int> _categoryCounts = {};
+  Map<int, int> _monthlyCounts = {}; // Key: Month Index (1-12), Value: Count
 
   @override
   void initState() {
     super.initState();
-    // Simulate a network delay for the skeleton loader to appear
-    Timer(const Duration(milliseconds: 1500), () {
+    _setGreeting();
+    _fetchUserData();
+    _fetchDashboardData();
+  }
+
+  // --- LOGIC: TIME GREETING ---
+  void _setGreeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) {
+      setState(() => _greeting = 'Good Morning');
+    } else if (hour < 17) {
+      setState(() => _greeting = 'Good Afternoon');
+    } else {
+      setState(() => _greeting = 'Good Evening');
+    }
+  }
+
+  // --- LOGIC: FETCH USER DATA ---
+  Future<void> _fetchUserData() async {
+    User? user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      try {
+        DocumentSnapshot userDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .get();
+
+        if (userDoc.exists) {
+          Map<String, dynamic> data = userDoc.data() as Map<String, dynamic>;
+          if (mounted) {
+            setState(() {
+              _userName = data['fullName'] ?? 
+                          data['name'] ?? 
+                          user.displayName?.split(' ')[0] ?? 
+                          'Admin';
+            });
+          }
+        }
+      } catch (e) {
+        debugPrint("Error fetching user name: $e");
+      }
+    }
+  }
+
+  // --- LOGIC: FETCH DASHBOARD DATA ---
+  Future<void> _fetchDashboardData() async {
+    setState(() => _isLoading = true);
+    try {
+      final QuerySnapshot snapshot = await FirebaseFirestore.instance
+          .collection('reports')
+          .orderBy('createdAt', descending: true)
+          .get();
+
+      final docs = snapshot.docs;
+      
+      // 1. Calculate Status Counts
+      int published = 0;
+      int draft = 0;
+      int ongoing = 0;
+
+      // 2. Calculate Category & Monthly Counts
+      Map<String, int> cats = {};
+      Map<int, int> months = {};
+
+      for (var doc in docs) {
+        final data = doc.data() as Map<String, dynamic>;
+        
+        // Status determination logic
+        bool isActive = data['isActive'] ?? false;
+        String status = data['status'] ?? 'Draft';
+        
+        // Sync counters
+        if (isActive || status.toLowerCase() == 'published') {
+          published++;
+        } else if (status.toLowerCase() == 'ongoing') {
+          ongoing++;
+        } else {
+          draft++;
+        }
+
+        // Category
+        String category = (data['category'] ?? 'Uncategorized').toString();
+        cats[category] = (cats[category] ?? 0) + 1;
+
+        // Month (for Bar Chart)
+        if (data['createdAt'] != null) {
+          DateTime date = (data['createdAt'] as Timestamp).toDate();
+          if (date.year == DateTime.now().year) {
+            months[date.month] = (months[date.month] ?? 0) + 1;
+          }
+        }
+      }
+
+      // 3. Process Recent Reports (Top 3)
+      List<Map<String, dynamic>> recent = docs.take(3).map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        
+        // Determine status string for UI
+        bool isActive = data['isActive'] ?? false;
+        String statusLabel = isActive ? 'Published' : (data['status'] ?? 'Draft');
+
+        return {
+          "id": doc.id,
+          "title": data['reportTitle'] ?? data['title'] ?? 'Untitled',
+          "type": data['category'] ?? 'General',
+          "status": statusLabel,
+          "date": _formatDate(data['createdAt']),
+          "downloads": data['downloads'] ?? 0,
+          "visibility": isActive ? 'Public' : 'Team',
+          "isActive": isActive,
+          "isExpanded": false,
+          // Store raw data for editing
+          "raw_description": data['description'],
+          "raw_author": data['authorName'],
+        };
+      }).toList();
+
+      if (mounted) {
+        setState(() {
+          _statusCounts = {
+            'Total': docs.length,
+            'Published': published,
+            'Draft': draft,
+            'Ongoing': ongoing,
+          };
+          _categoryCounts = cats;
+          _monthlyCounts = months;
+          _recentReports = recent;
+          _isLoading = false;
+        });
+      }
+
+    } catch (e) {
+      debugPrint("Error fetching dashboard data: $e");
       if (mounted) setState(() => _isLoading = false);
-    });
+    }
+  }
+
+  String _formatDate(dynamic timestamp) {
+    if (timestamp == null) return 'N/A';
+    try {
+      if (timestamp is Timestamp) {
+        return DateFormat('dd/MM/yyyy').format(timestamp.toDate());
+      }
+      return timestamp.toString();
+    } catch (e) {
+      return 'N/A';
+    }
   }
 
   // --- NAVIGATION & ACTIONS ---
-
-  /// Handles switching tabs via BottomNavigationBar.
   void _onItemTapped(int index) {
-    // Index 2 is the floating action button placeholder, so we ignore clicks there.
     if (index == 2) return;
     setState(() => _selectedIndex = index);
   }
 
-  /// Updates the local list when a report is created or edited.
-  void _handleCreateOrUpdate(Map<String, dynamic> reportData) {
-    setState(() {
-      int index = _dashboardReports.indexWhere((r) => r['id'] == reportData['id']);
-      if (index != -1) {
-        // Update existing report
-        _dashboardReports[index] = reportData;
-        _showSnack("Report updated successfully", kDarkBlue);
-      } else {
-        // Create new report (Insert at top)
-        _dashboardReports.insert(0, reportData);
-        _showSnack("New report created!", kPrimaryGreen);
-      }
-    });
-  }
-
-  /// Opens the modal bottom sheet for quick creating/editing.
   void _showReportModal({Map<String, dynamic>? existingData}) {
     showModalBottomSheet(
       context: context,
-      isScrollControlled: true, // Allows sheet to go full height if needed
+      isScrollControlled: true, 
       backgroundColor: Colors.transparent,
-      builder: (ctx) => _CreateReportSheet(
-        existingData: existingData,
-        onSubmit: _handleCreateOrUpdate,
-      ),
-    );
-  }
-
-  /// Helper to show a stylized Snackbar notification.
-  void _showSnack(String message, Color color) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message, 
-          style: GoogleFonts.poppins(fontWeight: FontWeight.w500, color: Colors.white),
-        ),
-        backgroundColor: color,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        margin: const EdgeInsets.all(20),
-        duration: const Duration(seconds: 2),
-      ),
-    );
+      builder: (ctx) => CreateReport(existingReportData: existingData),
+    ).then((_) => _fetchDashboardData()); // Refresh on close
   }
 
   // ==========================
@@ -150,17 +232,14 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
   // ==========================
   @override
   Widget build(BuildContext context) {
-    // ValueListenableBuilder listens for language changes globally
     return ValueListenableBuilder<Language>(
       valueListenable: languageNotifier,
       builder: (context, language, child) {
-        // Localization helper
         String t(String key) => AppLocalizations.t(key, language.languageCode);
 
         return Scaffold(
           backgroundColor: kLightBg,
           
-          // --- BODY CONTENT SWITCHER ---
           body: IndexedStack(
             index: _selectedIndex,
             children: [
@@ -168,13 +247,17 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
               SafeArea(
                 child: _isLoading 
                     ? _buildSkeletonLoader() 
-                    : _buildDashboard(t),
+                    : RefreshIndicator(
+                        onRefresh: _fetchDashboardData,
+                        color: kPrimaryGreen,
+                        child: _buildDashboard(t),
+                      ),
               ), 
               
               // Tab 1: All Reports List
               const ReportsBacklogScreen(), 
               
-              // Tab 2: Placeholder (Hidden behind FAB)
+              // Tab 2: Placeholder
               const SizedBox.shrink(), 
               
               // Tab 3: Documentation
@@ -185,14 +268,13 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
             ],
           ),
           
-          // --- FLOATING ACTION BUTTON (FAB) ---
           floatingActionButton: BouncyBtn(
-            onTap: () {
-              // Navigates to the full screen Create Report page
-              Navigator.push(
+            onTap: () async {
+              await Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const CreateReport()),
               );
+              _fetchDashboardData(); // Refresh on return
             },
             child: Container(
               height: 60, width: 60,
@@ -212,7 +294,6 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
           ),
           floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
           
-          // --- BOTTOM NAVIGATION BAR ---
           bottomNavigationBar: Container(
             decoration: BoxDecoration(
               color: Colors.white,
@@ -239,7 +320,6 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
               items: [
                 _buildNavItem(Icons.grid_view_rounded, t('home') == 'home' ? 'Home' : t('home'), 0),
                 _buildNavItem(Icons.list_alt_rounded, t('list') == 'list' ? 'List' : t('list'), 1),
-                // Invisible middle item for spacing around FAB
                 const BottomNavigationBarItem(icon: SizedBox(height: 24), label: ""),
                 _buildNavItem(Icons.folder_open_rounded, t('docs') == 'docs' ? 'Docs' : t('docs'), 3),
                 _buildNavItem(Icons.person_outline_rounded, t('profile') == 'profile' ? 'Profile' : t('profile'), 4),
@@ -251,7 +331,6 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
     );
   }
 
-  /// Builds a single bottom nav item with animation support.
   BottomNavigationBarItem _buildNavItem(IconData icon, String label, int index) {
     bool isSelected = _selectedIndex == index;
     return BottomNavigationBarItem(
@@ -279,16 +358,13 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
   // ==========================
 
   Widget _buildDashboard(Function t) {
-    // Display only the 3 most recent reports on the dashboard
-    final recentReports = _dashboardReports.take(3).toList();
-
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20),
-      physics: const BouncingScrollPhysics(),
+      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Header with Notification Icon
+          // 1. HEADER
           FadeInSlide(
             delay: 0,
             child: Row(
@@ -298,9 +374,9 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      t('welcome') == 'welcome' ? "Welcome Back," : t('welcome'), 
+                      "$_greeting, $_userName", 
                       style: GoogleFonts.poppins(
-                        fontSize: 24, 
+                        fontSize: 20, 
                         fontWeight: FontWeight.bold, 
                         color: kDarkBlue,
                       ),
@@ -308,7 +384,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
                     Text(
                       "LettuBoost Admin", 
                       style: GoogleFonts.poppins(
-                        fontSize: 15, 
+                        fontSize: 14, 
                         color: Colors.grey[600], 
                         fontWeight: FontWeight.w500,
                       ),
@@ -339,12 +415,12 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
           
           const SizedBox(height: 25),
 
-          // 2. Statistics Overview Card
+          // 2. STATISTICS CARD (REAL DATA)
           FadeInSlide(delay: 1, child: _buildStatisticsCard(t)),
           
           const SizedBox(height: 30),
 
-          // 3. Recent Reports Section Header
+          // 3. RECENT REPORTS HEADER
           FadeInSlide(
             delay: 2,
             child: Row(
@@ -359,8 +435,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
                   ),
                 ),
                 BouncyBtn(
-                  // Switch tab to "List" (Index 1)
-                  onTap: () => setState(() => _selectedIndex = 1), 
+                  onTap: () => setState(() => _selectedIndex = 1), // Switch to List Tab
                   child: Text(
                     t('see_all') == 'see_all' ? "See All" : t('see_all'), 
                     style: GoogleFonts.poppins(
@@ -375,26 +450,79 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
           ),
           const SizedBox(height: 15),
 
-          // 4. List of Report Cards
-          ListView.builder(
-            itemCount: recentReports.length,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemBuilder: (context, index) => FadeInSlide(
-              delay: 3 + (index * 0.5), // Stagger items
-              child: _ReportCard(
-                report: recentReports[index],
-                onToggleActive: () => setState(() => recentReports[index]['isActive'] = !recentReports[index]['isActive']),
-                onExpand: () => setState(() => recentReports[index]['isExpanded'] = !recentReports[index]['isExpanded']),
-                onEdit: () => _showReportModal(existingData: recentReports[index]),
-                onExport: () => _showSnack("Downloading report...", kPrimaryGreen),
+          // 4. RECENT REPORTS LIST (REAL DATA & PUBLISH LOGIC)
+          if (_recentReports.isEmpty)
+             _buildEmptyState()
+          else
+            ListView.builder(
+              itemCount: _recentReports.length,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemBuilder: (context, index) => FadeInSlide(
+                delay: 3 + (index * 0.5),
+                child: _ReportCard(
+                  report: _recentReports[index],
+                  onToggleActive: () async {
+                    // --- PUBLISH / UNPUBLISH LOGIC ---
+                    final docId = _recentReports[index]['id'];
+                    final bool newStatus = !(_recentReports[index]['isActive'] ?? false);
+                    final String newStatusLabel = newStatus ? 'Published' : 'Draft';
+
+                    // 1. Optimistic UI Update
+                    setState(() {
+                      _recentReports[index]['isActive'] = newStatus;
+                      _recentReports[index]['status'] = newStatusLabel;
+                      _recentReports[index]['visibility'] = newStatus ? 'Public' : 'Team';
+                    });
+
+                    try {
+                       // 2. Update Firestore
+                       await FirebaseFirestore.instance
+                          .collection('reports')
+                          .doc(docId)
+                          .update({
+                            'isActive': newStatus,
+                            'status': newStatusLabel, // Also update string status
+                          });
+                        
+                        // 3. Refresh Dashboard Data to sync charts
+                        _fetchDashboardData(); 
+
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(newStatus ? "Published to Public" : "Reverted to Draft"),
+                            backgroundColor: kDarkBlue,
+                            duration: const Duration(seconds: 1),
+                          )
+                        );
+                    } catch(e) {
+                      // Revert if error
+                       setState(() {
+                        _recentReports[index]['isActive'] = !newStatus;
+                      });
+                      debugPrint("Error publishing: $e");
+                    }
+                  },
+                  onExpand: () => setState(() => _recentReports[index]['isExpanded'] = !_recentReports[index]['isExpanded']),
+                  onEdit: () {
+                    // Pass formatted data back to create screen for editing
+                    Map<String, dynamic> editData = {
+                      'id': _recentReports[index]['id'],
+                      'reportTitle': _recentReports[index]['title'],
+                      'description': _recentReports[index]['raw_description'],
+                      'category': _recentReports[index]['type'],
+                      'status': _recentReports[index]['status'],
+                    };
+                    _showReportModal(existingData: editData);
+                  },
+                  onExport: () {}, 
+                ),
               ),
             ),
-          ),
           
           const SizedBox(height: 30),
 
-          // 5. Analytics & Graphs Section
+          // 5. ANALYTICS (REAL DATA)
           FadeInSlide(
             delay: 5,
             child: Column(
@@ -409,13 +537,32 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
                   ),
                 ),
                 const SizedBox(height: 15),
-                const _AnalyticsCard(),
+                _AnalyticsCard(
+                  monthlyCounts: _monthlyCounts,
+                  categoryCounts: _categoryCounts,
+                  totalReports: _statusCounts['Total'] ?? 1,
+                ),
               ],
             ),
           ),
           
-          const SizedBox(height: 80), // Bottom padding for FAB
+          const SizedBox(height: 80),
         ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        child: Column(
+          children: [
+            Icon(Icons.folder_off_outlined, color: Colors.grey[300], size: 50),
+            const SizedBox(height: 10),
+            Text("No recent reports found", style: GoogleFonts.poppins(color: Colors.grey[500])),
+          ],
+        ),
       ),
     );
   }
@@ -429,7 +576,6 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
       decoration: BoxDecoration(
         color: kDarkBlue,
         borderRadius: BorderRadius.circular(24),
-        // Subtle gradient for depth
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -449,13 +595,18 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
           SizedBox(
             width: 100, height: 100,
             child: CustomPaint(
-              painter: DonutChartPainter(),
+              painter: DonutChartPainter(
+                published: _statusCounts['Published'] ?? 0,
+                draft: _statusCounts['Draft'] ?? 0,
+                ongoing: _statusCounts['Ongoing'] ?? 0,
+                total: _statusCounts['Total'] ?? 1,
+              ),
               child: Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      "128", 
+                      "${_statusCounts['Total']}", 
                       style: GoogleFonts.poppins(
                         fontSize: 24, 
                         fontWeight: FontWeight.bold, 
@@ -481,11 +632,11 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildLegendItem(kPrimaryGreen, "Published", "89"),
+                _buildLegendItem(kPrimaryGreen, "Published", "${_statusCounts['Published']}"),
                 const SizedBox(height: 10),
-                _buildLegendItem(kCyan, "Drafts", "25"),
+                _buildLegendItem(kCyan, "Drafts", "${_statusCounts['Draft']}"),
                 const SizedBox(height: 10),
-                _buildLegendItem(kOrange, "Ongoing", "14"),
+                _buildLegendItem(kOrange, "Ongoing", "${_statusCounts['Ongoing']}"),
               ],
             ),
           )
@@ -530,7 +681,6 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
   // ==========================
   //      SKELETON LOADER
   // ==========================
-  /// A shimmering placeholder effect for when data is loading.
   Widget _buildSkeletonLoader() {
     return Shimmer.fromColors(
       baseColor: Colors.grey[300]!,
@@ -562,7 +712,6 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
 // ==============================================================================
 
 // --- REPORT CARD ---
-/// A card displaying report details with an expandable section for actions.
 class _ReportCard extends StatelessWidget {
   final Map<String, dynamic> report;
   final VoidCallback onToggleActive;
@@ -583,21 +732,20 @@ class _ReportCard extends StatelessWidget {
     bool isExpanded = report['isExpanded'];
     bool isActive = report['isActive'];
 
-    // Determine badge colors based on status
+    // Determine visual style based on status
     Color badgeBg;
     Color badgeText;
-    switch (report['status']) {
-      case 'Published': 
-        badgeBg = const Color(0xFFE8F5E9); 
-        badgeText = const Color(0xFF4CAF50); 
-        break;
-      case 'Draft': 
-        badgeBg = const Color(0xFFFFF4E5); 
-        badgeText = const Color(0xFFFF9800); 
-        break;
-      default: 
-        badgeBg = Colors.grey[100]!; 
-        badgeText = Colors.grey[600]!;
+    String statusLabel = report['status'];
+    
+    if (statusLabel.toLowerCase() == 'published') {
+      badgeBg = const Color(0xFFE8F5E9); 
+      badgeText = const Color(0xFF4CAF50);
+    } else if (statusLabel.toLowerCase() == 'draft') {
+      badgeBg = const Color(0xFFFFF4E5); 
+      badgeText = const Color(0xFFFF9800);
+    } else {
+      badgeBg = Colors.grey[100]!; 
+      badgeText = Colors.grey[600]!;
     }
 
     return AnimatedContainer(
@@ -618,7 +766,7 @@ class _ReportCard extends StatelessWidget {
       ),
       child: Column(
         children: [
-          // -- Card Header (Always Visible) --
+          // -- Card Header --
           Material(
             color: Colors.transparent,
             child: InkWell(
@@ -628,7 +776,6 @@ class _ReportCard extends StatelessWidget {
                 padding: const EdgeInsets.all(16.0),
                 child: Row(
                   children: [
-                    // Icon Box
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
@@ -636,13 +783,12 @@ class _ReportCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Icon(
-                        report['type'] == 'Project' ? Icons.folder_zip_rounded : Icons.insert_drive_file_rounded,
+                        (report['type'].toString().contains('Project')) ? Icons.folder_zip_rounded : Icons.insert_drive_file_rounded,
                         color: isActive ? kDarkBlue : Colors.grey, 
                         size: 24,
                       ),
                     ),
                     const SizedBox(width: 16),
-                    // Title and Meta
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -671,7 +817,6 @@ class _ReportCard extends StatelessWidget {
                         ],
                       ),
                     ),
-                    // Toggle Switch
                     Switch(
                       value: isActive, onChanged: (val) => onToggleActive(),
                       activeColor: kPrimaryGreen, 
@@ -699,17 +844,16 @@ class _ReportCard extends StatelessWidget {
                   padding: const EdgeInsets.all(20),
                   child: Column(
                     children: [
-                      // Stats Row
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          _buildMiniStat("Downloads", report['downloads'].toString()),
+                          _buildMiniStat("Category", report['type']),
                           _buildMiniStat("Visibility", report['visibility']),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(color: badgeBg, borderRadius: BorderRadius.circular(6)),
                             child: Text(
-                              report['status'], 
+                              statusLabel.toUpperCase(), 
                               style: GoogleFonts.poppins(
                                 fontSize: 11, 
                                 fontWeight: FontWeight.bold, 
@@ -720,7 +864,6 @@ class _ReportCard extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 20),
-                      // Action Buttons
                       Row(
                         children: [
                           Expanded(
@@ -738,22 +881,7 @@ class _ReportCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: BouncyBtn(
-                              onTap: onExport,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                decoration: BoxDecoration(
-                                  color: Colors.white, 
-                                  border: Border.all(color: Colors.grey[300]!),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                alignment: Alignment.center,
-                                child: Text("Download", style: GoogleFonts.poppins(color: kDarkBlue, fontWeight: FontWeight.bold, fontSize: 13)),
-                              ),
-                            ),
-                          ),
+                          // Note: Removed redundant export button if handled elsewhere or add functionality here
                         ],
                       )
                     ],
@@ -779,9 +907,17 @@ class _ReportCard extends StatelessWidget {
 }
 
 // --- ANALYTICS CARD ---
-/// A widget displaying expandable charts and progress bars.
 class _AnalyticsCard extends StatefulWidget {
-  const _AnalyticsCard();
+  final Map<int, int> monthlyCounts;
+  final Map<String, int> categoryCounts;
+  final int totalReports;
+
+  const _AnalyticsCard({
+    required this.monthlyCounts,
+    required this.categoryCounts,
+    required this.totalReports,
+  });
+
   @override
   State<_AnalyticsCard> createState() => _AnalyticsCardState();
 }
@@ -791,6 +927,20 @@ class _AnalyticsCardState extends State<_AnalyticsCard> {
 
   @override
   Widget build(BuildContext context) {
+    // Generate data for the last 6 months (simplification: shows fixed months but uses real data if matches)
+    final List<Map<String, dynamic>> barData = [
+      {'label': 'Jan', 'val': widget.monthlyCounts[1] ?? 0},
+      {'label': 'Feb', 'val': widget.monthlyCounts[2] ?? 0},
+      {'label': 'Mar', 'val': widget.monthlyCounts[3] ?? 0},
+      {'label': 'Apr', 'val': widget.monthlyCounts[4] ?? 0},
+      {'label': 'May', 'val': widget.monthlyCounts[5] ?? 0},
+      {'label': 'Jun', 'val': widget.monthlyCounts[6] ?? 0},
+    ];
+
+    // Find max value to normalize bar height
+    int maxVal = 1;
+    for (var m in widget.monthlyCounts.values) { if(m > maxVal) maxVal = m; }
+
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeInOut,
@@ -848,36 +998,46 @@ class _AnalyticsCardState extends State<_AnalyticsCard> {
                         const Divider(height: 1, color: Color(0xFFF0F0F0)),
                         const SizedBox(height: 24),
                         
-                        // Bar Chart Title
-                        Text("Reports Created", style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600, color: kDarkBlue)),
+                        Text("Reports Created (Current Year)", style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600, color: kDarkBlue)),
                         const SizedBox(height: 20),
                         
-                        // Bar Chart
                         SizedBox(
                           height: 140,
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceAround,
                             crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              _buildBar(0.4, kYellow, "Jan"),
-                              _buildBar(0.7, kCyan, "Feb"),
-                              _buildBar(0.5, kYellow, "Mar"),
-                              _buildBar(0.8, kPrimaryGreen, "Apr"),
-                              _buildBar(0.6, kPrimaryGreen, "May"),
-                              _buildBar(0.9, kPrimaryGreen, "Jun"),
-                            ],
+                            children: barData.map((data) {
+                              // Calculate height factor (0.0 to 1.0)
+                              double factor = data['val'] / maxVal;
+                              // Ensure extremely small values still show a tiny bar
+                              if (data['val'] > 0 && factor < 0.1) factor = 0.1;
+                              
+                              Color barColor = factor > 0.6 ? kPrimaryGreen : (factor > 0.3 ? kCyan : kYellow);
+                              
+                              return _buildBar(factor, barColor, data['label'], data['val']);
+                            }).toList(),
                           ),
                         ),
                         
                         const SizedBox(height: 30),
                         
-                        // Progress Bars Title
-                        Text("Downloads by Category", style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600, color: kDarkBlue)),
+                        Text("Reports by Category", style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600, color: kDarkBlue)),
                         const SizedBox(height: 16),
                         
-                        _buildProgressRow("Projects", "145", 1.0, kPrimaryGreen),
-                        _buildProgressRow("Progress", "98", 0.7, kCyan),
-                        _buildProgressRow("Events", "76", 0.5, kYellow),
+                        // Dynamically build category progress rows
+                        if (widget.categoryCounts.isEmpty)
+                           Text("No data available", style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey)),
+                        
+                        ...widget.categoryCounts.entries.map((entry) {
+                           double progress = entry.value / widget.totalReports;
+                           Color color = kPrimaryGreen;
+                           if (entry.key.contains('Project')) color = kPrimaryGreen;
+                           else if (entry.key.contains('Event')) color = kYellow;
+                           else if (entry.key.contains('Progress')) color = kCyan;
+                           else color = kOrange;
+
+                           return _buildProgressRow(entry.key, "${entry.value}", progress, color);
+                        }),
                       ],
                     ),
                   )
@@ -888,7 +1048,7 @@ class _AnalyticsCardState extends State<_AnalyticsCard> {
     );
   }
 
-  Widget _buildBar(double heightFactor, Color color, String month) {
+  Widget _buildBar(double heightFactor, Color color, String month, int value) {
     return TweenAnimationBuilder<double>(
       duration: const Duration(milliseconds: 600),
       tween: Tween(begin: 0, end: heightFactor),
@@ -896,9 +1056,12 @@ class _AnalyticsCardState extends State<_AnalyticsCard> {
         return Column(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
+            if (value > 0)
+            Text("$value", style: GoogleFonts.poppins(fontSize: 9, color: Colors.grey, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
             Container(
               width: 12, 
-              height: 100 * val, 
+              height: max(4, 100 * val), // Min height 4
               decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6)),
             ),
             const SizedBox(height: 8),
@@ -938,158 +1101,10 @@ class _AnalyticsCardState extends State<_AnalyticsCard> {
   }
 }
 
-// --- MODAL BOTTOM SHEET ---
-/// A simple form for creating/editing reports quickly from the dashboard.
-class _CreateReportSheet extends StatefulWidget {
-  final Map<String, dynamic>? existingData;
-  final Function(Map<String, dynamic>) onSubmit;
-
-  const _CreateReportSheet({this.existingData, required this.onSubmit});
-
-  @override
-  State<_CreateReportSheet> createState() => _CreateReportSheetState();
-}
-
-class _CreateReportSheetState extends State<_CreateReportSheet> {
-  final _titleController = TextEditingController();
-  final _dateController = TextEditingController();
-  String _selectedType = 'Project';
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.existingData != null) {
-      _titleController.text = widget.existingData!['title'];
-      _dateController.text = widget.existingData!['date'];
-      _selectedType = widget.existingData!['type'];
-    } else {
-      _dateController.text = DateFormat('yyyy-MM-dd').format(DateTime.now());
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.only(left: 24, right: 24, top: 16, bottom: MediaQuery.of(context).viewInsets.bottom + 24),
-      decoration: const BoxDecoration(
-        color: Colors.white, 
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Drag Handle
-            Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(10)))),
-            const SizedBox(height: 24),
-            
-            Text(widget.existingData != null ? "Edit Report" : "New Report", style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.bold, color: kDarkBlue)),
-            const SizedBox(height: 24),
-            
-            _buildTextField("Report Title", "e.g. Q1 Analysis", _titleController),
-            
-            Text("Report Type", style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13, color: kDarkBlue)),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                _buildTypeChip("Project"), const SizedBox(width: 10),
-                _buildTypeChip("Event"), const SizedBox(width: 10),
-                _buildTypeChip("Progress"),
-              ],
-            ),
-            const SizedBox(height: 24),
-            
-            _buildTextField("Date", "YYYY-MM-DD", _dateController, readOnly: true, onTap: _pickDate),
-            const SizedBox(height: 30),
-            
-            BouncyBtn(
-              onTap: _submit,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                decoration: BoxDecoration(color: kDarkBlue, borderRadius: BorderRadius.circular(12)),
-                alignment: Alignment.center,
-                child: Text("Save Report", style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
-              ),
-            )
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _submit() {
-    if (_titleController.text.isEmpty) return;
-    widget.onSubmit({
-      "id": widget.existingData?['id'] ?? DateTime.now().millisecondsSinceEpoch.toString(),
-      "title": _titleController.text,
-      "type": _selectedType,
-      "status": widget.existingData?['status'] ?? "Draft",
-      "date": _dateController.text,
-      "downloads": widget.existingData?['downloads'] ?? 0,
-      "visibility": "Private",
-      "isActive": true,
-      "isExpanded": false,
-    });
-    Navigator.pop(context);
-  }
-
-  Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context, initialDate: DateTime.now(), firstDate: DateTime(2020), lastDate: DateTime(2030),
-      builder: (context, child) => Theme(data: ThemeData.light().copyWith(colorScheme: const ColorScheme.light(primary: kDarkBlue)), child: child!),
-    );
-    if (picked != null) setState(() => _dateController.text = DateFormat('yyyy-MM-dd').format(picked));
-  }
-
-  Widget _buildTypeChip(String label) {
-    bool isSelected = _selectedType == label;
-    return GestureDetector(
-      onTap: () => setState(() => _selectedType = label),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected ? kPrimaryGreen : Colors.transparent, 
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: isSelected ? Colors.transparent : Colors.grey[300]!),
-        ),
-        child: Text(label, style: GoogleFonts.poppins(color: isSelected ? Colors.white : Colors.grey[600], fontWeight: FontWeight.w600, fontSize: 13)),
-      ),
-    );
-  }
-
-  Widget _buildTextField(String label, String hint, TextEditingController ctrl, {bool readOnly = false, VoidCallback? onTap}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13, color: kDarkBlue)),
-          const SizedBox(height: 8),
-          TextField(
-            controller: ctrl, readOnly: readOnly, onTap: onTap,
-            style: GoogleFonts.poppins(fontSize: 14, color: kDarkBlue),
-            decoration: InputDecoration(
-              hintText: hint, 
-              hintStyle: GoogleFonts.poppins(color: Colors.grey[400]),
-              filled: true, fillColor: const Color(0xFFF7F8FA),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 // ==========================
 //    ANIMATION UTILS
 // ==========================
 
-// 1. BOUNCY BUTTON (Scale Effect)
 class BouncyBtn extends StatefulWidget {
   final Widget child;
   final VoidCallback onTap;
@@ -1121,7 +1136,6 @@ class _BouncyBtnState extends State<BouncyBtn> with SingleTickerProviderStateMix
   }
 }
 
-// 2. FADE IN SLIDE (Entry Animation)
 class FadeInSlide extends StatelessWidget {
   final Widget child;
   final double delay;
@@ -1132,9 +1146,8 @@ class FadeInSlide extends StatelessWidget {
     return TweenAnimationBuilder(
       tween: Tween<double>(begin: 0, end: 1),
       duration: const Duration(milliseconds: 600),
-      curve: Curves.easeOutQuart, // Smoother curve
+      curve: Curves.easeOutQuart, 
       builder: (context, value, child) {
-        // Staggered delay logic
         double delayedValue = (value - (delay * 0.1)).clamp(0.0, 1.0);
         delayedValue = (delayedValue * (1 / (1 - (delay * 0.1)))).clamp(0.0, 1.0);
         
@@ -1151,24 +1164,56 @@ class FadeInSlide extends StatelessWidget {
   }
 }
 
-// 3. CHART PAINTER (Custom Canvas Drawing)
+// 3. CHART PAINTER (DYNAMIC)
 class DonutChartPainter extends CustomPainter {
+  final int published;
+  final int draft;
+  final int ongoing;
+  final int total;
+
+  DonutChartPainter({
+    required this.published,
+    required this.draft,
+    required this.ongoing,
+    required this.total,
+  });
+
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final paint = Paint()..style = PaintingStyle.stroke..strokeWidth = 12.0..strokeCap = StrokeCap.round;
     final rect = Rect.fromCircle(center: center, radius: size.width / 2 - 6);
     
-    // Draw segments manually based on mock data
-    paint.color = kPrimaryGreen; 
-    canvas.drawArc(rect, -pi / 2, 2 * pi * 0.65, false, paint);
-    
-    paint.color = kCyan; 
-    canvas.drawArc(rect, -pi / 2 + (2 * pi * 0.65) + 0.15, 2 * pi * 0.20, false, paint);
-    
-    paint.color = kOrange; 
-    canvas.drawArc(rect, -pi / 2 + (2 * pi * 0.85) + 0.3, 2 * pi * 0.10, false, paint);
+    // Ratios
+    if (total == 0) {
+      paint.color = Colors.grey[200]!;
+      canvas.drawArc(rect, 0, 2 * pi, false, paint);
+      return;
+    }
+
+    double pubRatio = published / total;
+    double draftRatio = draft / total;
+    double ongoingRatio = ongoing / total;
+
+    // Draw Published (Green)
+    paint.color = kPrimaryGreen;
+    double startAngle = -pi / 2;
+    double sweepAngle = 2 * pi * pubRatio;
+    if (pubRatio > 0) canvas.drawArc(rect, startAngle, sweepAngle, false, paint);
+
+    // Draw Draft (Cyan)
+    paint.color = kCyan;
+    startAngle += sweepAngle;
+    sweepAngle = 2 * pi * draftRatio;
+    if (draftRatio > 0) canvas.drawArc(rect, startAngle, sweepAngle, false, paint);
+
+    // Draw Ongoing (Orange)
+    paint.color = kOrange;
+    startAngle += sweepAngle;
+    sweepAngle = 2 * pi * ongoingRatio;
+    if (ongoingRatio > 0) canvas.drawArc(rect, startAngle, sweepAngle, false, paint);
   }
+
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
 }

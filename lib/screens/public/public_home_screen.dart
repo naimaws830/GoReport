@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+// --- FIREBASE IMPORTS ---
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 // --- IMPORTS ---
 import '../../types/report.dart';
 import '../../utils/database.dart';
@@ -30,191 +34,169 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
   
   // Filtering State
   String _searchQuery = '';
-  String _selectedCategory = 'All'; // New: Category Filter
+  String _selectedCategory = 'All'; 
   final TextEditingController _searchController = TextEditingController();
   
   Key _listKey = UniqueKey();
+  
+  // Data State
+  List<SavedReport> _allReports = [];
+  List<String> _categories = ['All']; 
+  bool _isLoading = true;
 
-  late List<SavedReport> _allReports = [];
-
-  Future<void> getReports() async {
-    final querySnapshot = await db.collection("reports").get();
-
-    final result = querySnapshot.docs
-        .map((doc) => SavedReport.fromMap(doc.data()))
-        .toList();
-
-    setState(() {
-      _allReports = result;
-    });
-  }
+  // --- USER & GREETING STATE ---
+  String _userName = 'User'; 
+  String _greeting = 'Hello';
 
   @override
   void initState() {
     super.initState();
+    _loadUserData();
     getReports();
   }
-  // --- EXPANDED DUMMY DATA (Scalability Test) ---
-  // final List<Map<String, dynamic>> _allReports = [
-  //   {
-  //     "id": "1",
-  //     "title": "Mobile App UI/UX Overhaul",
-  //     "type": "Project",
-  //     "status": "Published",
-  //     "created": "2025-05-12",
-  //     "downloads": 120,
-  //     "visibility": "Public",
-  //     "author": "Raynold K",
-  //     "description": "Complete redesign documentation including wireframes and high-fidelity prototypes.",
-  //     "isSaved": true,
-  //     "isExpanded": false,
-  //     "isFeatured": true, // New field for highlighted cards
-  //   },
-  //   {
-  //     "id": "2",
-  //     "title": "Q2 Financial Statement",
-  //     "type": "Financial",
-  //     "status": "Published",
-  //     "created": "2025-05-10",
-  //     "downloads": 85,
-  //     "visibility": "Public",
-  //     "author": "Finance Dept",
-  //     "description": "Quarterly financial breakdown and budget allocation for Q3.",
-  //     "isSaved": false,
-  //     "isExpanded": false,
-  //   },
-  //   {
-  //     "id": "3",
-  //     "title": "Community Outreach Event",
-  //     "type": "Event",
-  //     "status": "Draft",
-  //     "created": "2025-05-08",
-  //     "downloads": 0,
-  //     "visibility": "Private",
-  //     "author": "Sarah J",
-  //     "description": "Planning draft for the upcoming charity run in Kuching.",
-  //     "isSaved": false,
-  //     "isExpanded": false,
-  //   },
-  //   {
-  //     "id": "4",
-  //     "title": "Server Migration Log",
-  //     "type": "Technical",
-  //     "status": "Ongoing",
-  //     "created": "2025-05-05",
-  //     "downloads": 12,
-  //     "visibility": "Internal",
-  //     "author": "DevOps Team",
-  //     "description": "Live log of the AWS migration process.",
-  //     "isSaved": true,
-  //     "isExpanded": false,
-  //   },
-  //   {
-  //     "id": "5",
-  //     "title": "Annual Board Meeting Minutes",
-  //     "type": "Meeting",
-  //     "status": "Published",
-  //     "created": "2025-04-20",
-  //     "downloads": 45,
-  //     "visibility": "Public",
-  //     "author": "Secretary",
-  //     "description": "Official minutes from the annual general meeting held at HQ.",
-  //     "isSaved": false,
-  //     "isExpanded": false,
-  //   },
-  //   {
-  //     "id": "6",
-  //     "title": "Marketing Campaign 2025",
-  //     "type": "Project",
-  //     "status": "Progress",
-  //     "created": "2025-04-15",
-  //     "downloads": 30,
-  //     "visibility": "Public",
-  //     "author": "Marketing",
-  //     "description": "Strategy for social media rollout and influencer partnerships.",
-  //     "isSaved": false,
-  //     "isExpanded": false,
-  //   },
-  //   {
-  //     "id": "7",
-  //     "title": "Safety Inspection Report",
-  //     "type": "Visit",
-  //     "status": "Published",
-  //     "created": "2025-03-10",
-  //     "downloads": 15,
-  //     "visibility": "Public",
-  //     "author": "Safety Officer",
-  //     "description": "Site visit report regarding fire safety compliance.",
-  //     "isSaved": false,
-  //     "isExpanded": false,
-  //   },
-  //   {
-  //     "id": "8",
-  //     "title": "Internship Program Review",
-  //     "type": "HR",
-  //     "status": "Draft",
-  //     "created": "2025-02-28",
-  //     "downloads": 5,
-  //     "visibility": "Internal",
-  //     "author": "HR Manager",
-  //     "description": "Performance review of the Spring 2025 intern batch.",
-  //     "isSaved": false,
-  //     "isExpanded": false,
-  //   },
-  //   {
-  //     "id": "9",
-  //     "title": "Sustainability Initiative",
-  //     "type": "Project",
-  //     "status": "Ongoing",
-  //     "created": "2025-05-11",
-  //     "downloads": 22,
-  //     "visibility": "Public",
-  //     "author": "Green Team",
-  //     "description": "Progress on solar panel installation.",
-  //     "isSaved": true,
-  //     "isExpanded": false,
-  //   },
-  // ];
 
-  // Categories for the Filter Chips
-  final List<String> _categories = [
-    'All',
-    'Project',
-    'Financial',
-    'Event',
-    'Technical',
-    'Meeting',
-    'Visit'
-  ];
+  // --- LOGIC: FETCH USER & GREETING ---
+  Future<void> _loadUserData() async {
+    final hour = DateTime.now().hour;
+    String timeGreeting = (hour < 12) ? 'Good Morning' 
+                        : (hour < 17) ? 'Good Afternoon' 
+                        : 'Good Evening';
 
-  // --- LOGIC ---
+    String name = 'User';
+    final user = FirebaseAuth.instance.currentUser;
+    
+    if (user != null) {
+      try {
+        DocumentSnapshot userDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .get();
 
-  List<SavedReport> get _filteredReports {
-    return _allReports.where((report) {
-      // 1. Check Category
-      bool categoryMatches = _selectedCategory == 'All' || 
-                             report.category == _selectedCategory;
-      
-      // 2. Check Search Text
-      String search = _searchQuery.toLowerCase();
-      bool searchMatches = _searchQuery.isEmpty ||
-          report.reportTitle.toString().toLowerCase().contains(search) ||
-          report.author.toString().toLowerCase().contains(search) ||
-          report.status.toString().toLowerCase().contains(search);
+        if (userDoc.exists) {
+          final data = userDoc.data() as Map<String, dynamic>;
+          name = data['fullName'] ?? data['name'] ?? 'User'; 
+          if (name.contains(' ')) name = name.split(' ')[0]; 
+        }
+      } catch (e) {
+        debugPrint("Error fetching user name: $e");
+      }
+    }
 
-      return categoryMatches && searchMatches;
-    }).toList();
+    if (mounted) {
+      setState(() {
+        _greeting = timeGreeting;
+        _userName = name;
+      });
+    }
   }
 
-  int get _savedCount => _allReports.where((r) => r.isSaved == true).length;
+  // --- LOGIC: FETCH USER'S SAVED IDs ---
+  Future<List<String>> _fetchUserSavedIds() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return [];
 
-  void _toggleSaveReport(String reportId) {
+    try {
+      final snapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('saved_reports')
+          .get();
+      
+      return snapshot.docs.map((doc) => doc.id).toList();
+    } catch (e) {
+      debugPrint("Error fetching saved IDs: $e");
+      return [];
+    }
+  }
+
+  // --- LOGIC: FETCH REPORTS & SYNC SAVED STATUS ---
+  Future<void> getReports() async {
+    try {
+      // 1. Fetch All Public Reports
+      final querySnapshot = await db.collection("reports").get();
+      List<SavedReport> result = querySnapshot.docs
+          .map((doc) => SavedReport.fromMap(doc.data()))
+          .toList();
+
+      // 2. Fetch User's Saved IDs (Persistence Check)
+      final List<String> savedIds = await _fetchUserSavedIds();
+
+      // 3. Sync 'isSaved' status
+      for (var report in result) {
+        if (savedIds.contains(report.id)) {
+          report.isSaved = true;
+        } else {
+          report.isSaved = false;
+        }
+      }
+
+      // 4. SORT: Latest to Previous (Descending Date)
+      result.sort((a, b) {
+        if (b.createdAt == null) return -1;
+        if (a.createdAt == null) return 1;
+        return b.createdAt!.compareTo(a.createdAt!);
+      });
+
+      // 5. EXTRACT CATEGORIES
+      Set<String> uniqueCategories = {'All'};
+      for (var report in result) {
+        if (report.category.isNotEmpty) {
+          uniqueCategories.add(report.category);
+        }
+      }
+
+      if (mounted) {
+        setState(() {
+          _allReports = result;
+          _categories = uniqueCategories.toList();
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      debugPrint("Error fetching reports: $e");
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  // --- LOGIC: PERSISTENT TOGGLE SAVE ---
+  Future<void> _toggleSaveReport(String reportId) async {
+    final user = FirebaseAuth.instance.currentUser;
+    
+    // 1. Update UI Immediately (Optimistic Update)
     setState(() {
       int index = _allReports.indexWhere((r) => r.id == reportId);
       if (index != -1) {
         _allReports[index].isSaved = !(_allReports[index].isSaved ?? false);
       }
     });
+
+    // 2. Update Firestore Background
+    if (user != null) {
+      final docRef = FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('saved_reports')
+          .doc(reportId);
+
+      final report = _allReports.firstWhere((r) => r.id == reportId);
+      final isNowSaved = report.isSaved ?? false;
+
+      try {
+        if (isNowSaved) {
+          // Add to saved_reports subcollection
+          await docRef.set({
+            'savedAt': FieldValue.serverTimestamp(),
+            'reportId': reportId
+          });
+        } else {
+          // Remove from saved_reports subcollection
+          await docRef.delete();
+        }
+      } catch (e) {
+        debugPrint("Error updating saved status: $e");
+        // Optional: Revert UI if DB fails
+      }
+    }
   }
 
   void _toggleExpandReport(String reportId) {
@@ -226,13 +208,45 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
     });
   }
 
+  // --- LOGIC: FILTERING ---
+  List<SavedReport> get _filteredReports {
+    List<SavedReport> sourceList = _allReports;
+    return sourceList.where((report) {
+      bool categoryMatches = _selectedCategory == 'All' || 
+                             report.category == _selectedCategory;
+      String search = _searchQuery.toLowerCase();
+      bool searchMatches = _searchQuery.isEmpty ||
+          report.reportTitle.toString().toLowerCase().contains(search) ||
+          report.author.toString().toLowerCase().contains(search) ||
+          report.status.toString().toLowerCase().contains(search);
+      return categoryMatches && searchMatches;
+    }).toList();
+  }
+
+  SavedReport? get _featuredReport {
+    if (_allReports.isEmpty) return null;
+    return _allReports.first;
+  }
+
+  List<SavedReport> get _displayList {
+    List<SavedReport> filtered = _filteredReports;
+    if (_searchQuery.isEmpty && _selectedCategory == 'All' && filtered.isNotEmpty) {
+      return filtered.sublist(1);
+    }
+    return filtered;
+  }
+
+  int get _savedCount => _allReports.where((r) => r.isSaved == true).length;
+
   // --- UI BUILD ---
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.lightBg,
-      body: _buildBody(),
+      body: _isLoading 
+          ? const Center(child: CircularProgressIndicator(color: AppColors.primaryGreen))
+          : _buildBody(),
       bottomNavigationBar: _buildBottomNavigation(),
     );
   }
@@ -242,13 +256,11 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
       case 0:
         return _buildHomeView();
       case 1:
-        // Pass filtered saved list to Saved Screen
         final savedItems = _allReports.where((r) => r.isSaved == true).toList();
         return PublicSavedReportsScreen(
           savedReports: savedItems, 
           onToggleSave: (id) {
             _toggleSaveReport(id);
-            // Show snackbar feedback
             ScaffoldMessenger.of(context).clearSnackBars();
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
@@ -268,14 +280,18 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
   }
 
   Widget _buildHomeView() {
+    final displayList = _displayList;
+    final topReport = _featuredReport;
+
     return RefreshIndicator(
       onRefresh: () async {
-        await Future.delayed(const Duration(seconds: 1));
+        _loadUserData(); 
+        await getReports();
         setState(() => _listKey = UniqueKey());
       },
       color: AppColors.primaryGreen,
       child: SafeArea(
-        child: CustomScrollView( // Changed to CustomScrollView for better scrolling performance
+        child: CustomScrollView(
           key: _listKey,
           slivers: [
             // 1. Sticky Header
@@ -285,7 +301,10 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const _WelcomeHeader(),
+                    _WelcomeHeader(
+                      greeting: _greeting,
+                      userName: _userName,
+                    ),
                     const SizedBox(height: 20),
                     _SearchBar(
                       controller: _searchController, 
@@ -300,7 +319,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
               ),
             ),
 
-            // 2. Horizontal Category Filter (Sticky-ish feel)
+            // 2. Dynamic Categories
             SliverToBoxAdapter(
               child: SizedBox(
                 height: 50,
@@ -337,36 +356,44 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
 
             const SliverToBoxAdapter(child: SizedBox(height: 20)),
 
-            // 3. Featured Section (Only show if no search/filter active)
-            if (_searchQuery.isEmpty && _selectedCategory == 'All')
+            // 3. Featured Section
+            if (_searchQuery.isEmpty && _selectedCategory == 'All' && topReport != null)
               SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Text(
-                        'Featured Report',
-                        style: GoogleFonts.poppins(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.darkBlue,
-                        ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Featured Report', 
+                            style: GoogleFonts.poppins(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.darkBlue,
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(color: Colors.red[50], borderRadius: BorderRadius.circular(5)),
+                            child: Text("NEW", style: GoogleFonts.poppins(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.red)),
+                          )
+                        ],
                       ),
                     ),
                     const SizedBox(height: 12),
-                    SizedBox(
-                      height: 190,
-                      child: PageView.builder(
-                        controller: PageController(viewportFraction: 0.9),
-                        itemCount: _allReports.where((r) => r.isFeatured == true).length,
-                        itemBuilder: (context, index) {
-                          final featured = _allReports.where((r) => r.isFeatured == true).toList()[index];
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 10),
-                            child: _FeaturedReportCard(report: featured),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: GestureDetector(
+                        onTap: () {
+                           Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (context) => PublicPreviewReportScreen(report: topReport)),
                           );
                         },
+                        child: _FeaturedReportCard(report: topReport)
                       ),
                     ),
                     const SizedBox(height: 24),
@@ -396,7 +423,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
                         borderRadius: BorderRadius.circular(8)
                       ),
                       child: Text(
-                        '${_filteredReports.length} found',
+                        '${displayList.length} found',
                         style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey[600]),
                       ),
                     )
@@ -406,7 +433,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
             ),
 
             // 5. Main List
-            _filteredReports.isEmpty
+            displayList.isEmpty
                 ? const SliverToBoxAdapter(
                     child: Center(
                       child: Padding(
@@ -420,11 +447,11 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
                     sliver: SliverList(
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
-                          final report = _filteredReports[index];
+                          final report = displayList[index];
                           return _ReportCard(
                             report: report,
                             onToggleSave: () {
-                              _toggleSaveReport(report.id);
+                              _toggleSaveReport(report.id); // Triggers DB Update
                               bool isSaved = report.isSaved;
                               ScaffoldMessenger.of(context).clearSnackBars();
                               ScaffoldMessenger.of(context).showSnackBar(
@@ -439,7 +466,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
                             onToggleExpand: () => _toggleExpandReport(report.id),
                           );
                         },
-                        childCount: _filteredReports.length,
+                        childCount: displayList.length,
                       ),
                     ),
                   ),
@@ -458,7 +485,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
         color: Colors.white,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: Colors.black.withOpacity(0.05),
             blurRadius: 10,
             offset: const Offset(0, -5),
           ),
@@ -503,11 +530,12 @@ class _FeaturedReportCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(20),
+      height: 200, 
       decoration: BoxDecoration(
         color: AppColors.darkBlue,
         borderRadius: BorderRadius.circular(20),
         image: DecorationImage(
-          image: const NetworkImage("https://www.transparenttextures.com/patterns/cubes.png"), // Subtle pattern
+          image: const NetworkImage("https://www.transparenttextures.com/patterns/cubes.png"), 
           colorFilter: ColorFilter.mode(Colors.black.withOpacity(0.05), BlendMode.dstATop),
           fit: BoxFit.cover,
         ),
@@ -533,7 +561,7 @@ class _FeaturedReportCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  "FEATURED",
+                  report.category.toUpperCase(), 
                   style: GoogleFonts.poppins(color: AppColors.primaryGreen, fontSize: 10, fontWeight: FontWeight.bold),
                 ),
               ),
@@ -555,7 +583,7 @@ class _FeaturedReportCard extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                report.summary,
+                report.summary ?? "Tap to read more details about this report.",
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.poppins(
@@ -627,7 +655,6 @@ class _ReportCard extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Icon box based on type
                   Container(
                     width: 48,
                     height: 48,
@@ -642,7 +669,6 @@ class _ReportCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 16),
-                  // Content
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -652,7 +678,7 @@ class _ReportCard extends StatelessWidget {
                             _StatusBadge(status: status),
                             const Spacer(),
                             Text(
-                              report.createdAt.toString(),
+                              _formatDate(report.createdAt),
                               style: GoogleFonts.poppins(fontSize: 11, color: Colors.grey[400]),
                             ),
                           ],
@@ -677,7 +703,6 @@ class _ReportCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  // Actions
                   Column(
                     children: [
                       InkWell(
@@ -698,7 +723,6 @@ class _ReportCard extends StatelessWidget {
             ),
           ),
           
-          // Expanded Details
           AnimatedCrossFade(
             firstChild: const SizedBox.shrink(),
             secondChild: Column(
@@ -750,6 +774,12 @@ class _ReportCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String _formatDate(dynamic date) {
+    if (date == null) return '';
+    if (date is String) return date.split(' ')[0]; 
+    return date.toString();
   }
 
   Color _getTypeColor(String type) {
@@ -820,7 +850,11 @@ class _StatIcon extends StatelessWidget {
 }
 
 class _WelcomeHeader extends StatelessWidget {
-  const _WelcomeHeader();
+  final String greeting;
+  final String userName;
+  
+  const _WelcomeHeader({required this.greeting, required this.userName});
+  
   @override
   Widget build(BuildContext context) {
     return Row(
@@ -829,7 +863,7 @@ class _WelcomeHeader extends StatelessWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Hello, Raynold', style: GoogleFonts.poppins(fontSize: 16, color: Colors.grey[600])),
+            Text('$greeting, $userName', style: GoogleFonts.poppins(fontSize: 16, color: Colors.grey[600])),
             Text('Discover Reports', style: GoogleFonts.poppins(fontSize: 26, fontWeight: FontWeight.bold, color: AppColors.darkBlue)),
           ],
         ),

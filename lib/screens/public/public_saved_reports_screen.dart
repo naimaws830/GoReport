@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:go_report/types/report.dart';
 import 'package:google_fonts/google_fonts.dart';
+
+// --- IMPORTS ---
+// Make sure these match your project structure
+import '../../types/report.dart'; 
 import 'public_preview_report.dart'; 
 
 // --- COLORS ---
@@ -10,8 +13,8 @@ const Color kBlue = Color(0xFF2962FF);
 const Color kLightBg = Color(0xFFF8F9FD);
 
 class PublicSavedReportsScreen extends StatefulWidget {
-  // 1. Accept the data and the function from the parent
-  final List<SavedReport>savedReports;
+  // 1. Accept the filtered data (only saved items) and the toggle function
+  final List<SavedReport> savedReports;
   final Function(String) onToggleSave;
 
   const PublicSavedReportsScreen({
@@ -34,17 +37,42 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
   SortOption _currentSort = SortOption.newest; 
   final TextEditingController _searchController = TextEditingController();
 
-  final List<String> _filters = [
-    'All',
-    'Project',
-    'Progress',
-    'Event',
-    'Visit',
-    'Draft'
-  ];
+  // Dynamic filters based on available data
+  List<String> _filters = ['All'];
 
-  // Note: We removed the hardcoded _allReports. 
-  // We now use widget.savedReports
+  // Keep local state for expansion
+  final Set<String> _expandedIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _generateFilters();
+  }
+
+  // Ensure filters update if the parent passes a new list (e.g., after unsaving)
+  @override
+  void didUpdateWidget(PublicSavedReportsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.savedReports != oldWidget.savedReports) {
+      _generateFilters();
+    }
+  }
+
+  void _generateFilters() {
+    Set<String> categories = {'All'};
+    for (var report in widget.savedReports) {
+      if (report.category.isNotEmpty) {
+        categories.add(report.category);
+      }
+    }
+    setState(() {
+      _filters = categories.toList();
+      // Reset filter if the selected category no longer exists
+      if (!_filters.contains(_selectedFilter)) {
+        _selectedFilter = 'All';
+      }
+    });
+  }
 
   List<SavedReport> get _filteredReports {
     // 1. Filter
@@ -55,6 +83,10 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
           report.reportTitle
               .toString()
               .toLowerCase()
+              .contains(_searchQuery.toLowerCase()) ||
+          report.author
+              .toString()
+              .toLowerCase()
               .contains(_searchQuery.toLowerCase());
       return matchesFilter && matchesSearch;
     }).toList();
@@ -63,9 +95,14 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
     reports.sort((a, b) {
       switch (_currentSort) {
         case SortOption.newest:
-          return b.createdAt.compareTo(a.createdAt); 
+          // Handle potential nulls
+          if (b.createdAt == null) return -1;
+          if (a.createdAt == null) return 1;
+          return b.createdAt!.compareTo(a.createdAt!); 
         case SortOption.oldest:
-          return a.createdAt.compareTo(b.createdAt); 
+          if (a.createdAt == null) return -1;
+          if (b.createdAt == null) return 1;
+          return a.createdAt!.compareTo(b.createdAt!); 
         case SortOption.aToZ:
           return a.reportTitle.compareTo(b.reportTitle);
         case SortOption.zToA:
@@ -77,10 +114,10 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
   }
 
   void _handleToggleSave(String reportId) {
-    // Call the parent function to update the master list
+    // 1. Call the parent function to update the master list/database
     widget.onToggleSave(reportId);
     
-    // Feedback (Optional, since the item will disappear immediately)
+    // 2. Feedback
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -91,9 +128,6 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
       ),
     );
   }
-
-  // We keep local state for expansion since it's UI only
-  final Set<String> _expandedIds = {};
 
   void _toggleExpandReport(String reportId) {
     setState(() {
@@ -112,6 +146,11 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
       _searchController.clear();
       _currentSort = SortOption.newest; 
     });
+  }
+
+  String _formatDate(dynamic date) {
+    if (date == null) return 'Unknown Date';
+    return date.toString().split(' ')[0]; // Returns YYYY-MM-DD
   }
 
   @override
@@ -140,15 +179,13 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
             // Horizontal Filter List
             SizedBox(
               height: 40,
-              child: ListView.builder(
+              child: ListView.separated(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 scrollDirection: Axis.horizontal,
                 itemCount: _filters.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
                 itemBuilder: (context, index) {
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: _buildFilterChip(_filters[index]),
-                  );
+                  return _buildFilterChip(_filters[index]);
                 },
               ),
             ),
@@ -189,7 +226,7 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
         controller: _searchController,
         onChanged: (value) => setState(() => _searchQuery = value),
         decoration: InputDecoration(
-          hintText: 'Search title, project type...',
+          hintText: 'Search title, author...',
           hintStyle: GoogleFonts.poppins(color: Colors.grey[400], fontSize: 14),
           prefixIcon: Icon(Icons.search, color: Colors.grey[400]),
           suffixIcon: _searchQuery.isNotEmpty
@@ -211,7 +248,7 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(
-          '${_filteredReports.length} Reports Found',
+          '${_filteredReports.length} Saved Items',
           style: GoogleFonts.poppins(
             fontSize: 14,
             fontWeight: FontWeight.w500,
@@ -239,7 +276,7 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.sort_rounded, size: 16, color: kDarkBlue),
+                const Icon(Icons.sort_rounded, size: 16, color: kDarkBlue),
                 const SizedBox(width: 6),
                 Text(
                   _getSortLabel(_currentSort),
@@ -296,14 +333,14 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
       onSelected: (selected) {
         setState(() => _selectedFilter = label);
       },
-      selectedColor: kBlue,
+      selectedColor: primaryGreen,
       backgroundColor: Colors.white,
       side: BorderSide(
         color: isSelected ? Colors.transparent : Colors.grey[200]!,
       ),
       labelStyle: GoogleFonts.poppins(
-        color: isSelected ? Colors.white : Colors.grey[600],
-        fontWeight: FontWeight.w500,
+        color: isSelected ? kDarkBlue : Colors.grey[600],
+        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
         fontSize: 13,
       ),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -345,12 +382,15 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
             ),
           ),
           if (widget.savedReports.isNotEmpty)
-            TextButton(
-              onPressed: _clearFilters,
-              child: Text(
-                'Clear Filters',
-                style: GoogleFonts.poppins(
-                    color: kBlue, fontWeight: FontWeight.w600),
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: TextButton(
+                onPressed: _clearFilters,
+                child: Text(
+                  'Clear Filters',
+                  style: GoogleFonts.poppins(
+                      color: kBlue, fontWeight: FontWeight.w600),
+                ),
               ),
             ),
         ],
@@ -361,8 +401,6 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
   Widget _buildReportCard(SavedReport report) {
     // Check local expansion state
     final isExpanded = _expandedIds.contains(report.id);
-    // Since this is the saved screen, it is always saved
-    const isSaved = true; 
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
@@ -372,8 +410,8 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: isExpanded
-            ? Border.all(color: kBlue.withOpacity(0.3), width: 1)
-            : Border.all(color: Colors.transparent),
+            ? Border.all(color: primaryGreen, width: 1.5)
+            : Border.all(color: Colors.transparent, width: 1.5),
         boxShadow: [
           BoxShadow(
             color: kDarkBlue.withOpacity(0.05),
@@ -423,7 +461,7 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          report.category,
+                          '${report.author} • ${report.category}',
                           style: GoogleFonts.poppins(
                             fontSize: 13,
                             color: Colors.grey[500],
@@ -436,7 +474,7 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
                     children: [
                       IconButton(
                         icon: const Icon(
-                          Icons.bookmark, // Always filled in saved screen
+                          Icons.bookmark, // Always filled here, clicking removes it
                           color: primaryGreen, 
                         ),
                         onPressed: () => _handleToggleSave(report.id),
@@ -474,13 +512,13 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
         children: [
           Divider(color: Colors.grey[100]),
           const SizedBox(height: 8),
-          _buildDetailRow('Created', report.createdAt.toString(), Icons.calendar_today),
-          _buildDetailRow('Author', report.author, Icons.person_outline),
+          _buildDetailRow('Created', _formatDate(report.createdAt), Icons.calendar_today),
+          _buildDetailRow('Visibility', report.visibility, Icons.visibility_outlined),
           _buildDetailRow('Downloads', '${report.downloads}', Icons.download),
-          if (report.summary!= null) ...[
+          if (report.summary != null && report.summary!.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(
-              report.summary,
+              report.summary!,
               style: GoogleFonts.poppins(
                 fontSize: 13,
                 color: Colors.grey[600],
@@ -501,8 +539,8 @@ class _PublicSavedReportsScreenState extends State<PublicSavedReportsScreen> {
                  );
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: primaryGreen,
-                foregroundColor: kDarkBlue,
+                backgroundColor: kDarkBlue,
+                foregroundColor: Colors.white,
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
