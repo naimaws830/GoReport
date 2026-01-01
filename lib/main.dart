@@ -12,6 +12,7 @@ void main() async {
 
   // 2. This starts the connection to your Firebase project.
   await Firebase.initializeApp(
+    name: "GoReport",
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
