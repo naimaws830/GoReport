@@ -16,6 +16,9 @@ class SavedReport {
   final String visibility;
   final int pages;
   bool isFeatured;
+  final String? aiSummary;
+  final List<String> objectives;
+  final List<Map<String, dynamic>> activities;
 
   SavedReport({
     required this.category,
@@ -32,6 +35,9 @@ class SavedReport {
     required this.visibility,
     required this.pages,
     this.isFeatured=false,
+    this.aiSummary,
+    this.objectives = const [],
+    this.activities = const [],
   });
 
 
@@ -52,6 +58,9 @@ class SavedReport {
         visibility: data['visibility']??'Public',
         pages: data['pages']??0,
         isFeatured: data['isFeatured']??false,
+        aiSummary: data['aiSummary'],
+        objectives: List<String>.from(data['objectives'] ?? []),
+        activities: List<Map<String, dynamic>>.from(data['activities'] ?? []),
     );
   }
 }

@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:printing/printing.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:go_report/services/ai_summary_services.dart';
 
 // --- COLORS ---
 const Color primaryGreen = Color(0xFF67E83D);
@@ -25,12 +26,39 @@ class _PublicPreviewReportScreenState extends State<PublicPreviewReportScreen> {
   int _currentPage = 1;
   int _totalPages = 8;
   bool _isSaved = false;
+  String? _aiSummary;
+  bool _isLoadingAISummary = false;
 
   @override
   void initState() {
     super.initState();
     _isSaved = widget.report.isSaved ?? false;
     _totalPages = widget.report.pages ?? 8;
+    _generateAISummary();
+  }
+
+  Future<void> _generateAISummary() async {
+    setState(() => _isLoadingAISummary = true);
+    try {
+      final summary = await AISummaryService.generateReportSummaryWithRetry(
+        reportTitle: widget.report.reportTitle,
+        category: widget.report.category,
+        executiveSummary: widget.report.summary,
+        objectives: widget.report.objectives,
+        activities: widget.report.activities,
+        images: [], // Images not available in SavedReport, could be added later if needed
+      );
+      if (mounted) {
+        setState(() => _aiSummary = summary);
+      }
+    } catch (e) {
+      print('Error generating AI summary: $e');
+      // Don't show error to user, just don't display the summary
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingAISummary = false);
+      }
+    }
   }
 
   void _toggleSave() {
@@ -232,6 +260,12 @@ Shared via GoReport
             const SizedBox(height: 20),
             _buildReportMetadata(),
             const SizedBox(height: 20),
+            if (_isLoadingAISummary)
+              _buildAILoadingIndicator()
+            else if (_aiSummary != null && _aiSummary!.isNotEmpty)
+              _buildAISummary(),
+            if (_aiSummary != null && _aiSummary!.isNotEmpty)
+              const SizedBox(height: 20),
             _buildActionButtons(),
             const SizedBox(height: 24),
             _buildDocumentPreview(),
@@ -574,6 +608,116 @@ Shared via GoReport
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildAISummary() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.smart_toy,
+                color: primaryGreen,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'AI Summary',
+                style: GoogleFonts.poppins(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: kDarkBlue,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            _aiSummary!,
+            style: GoogleFonts.poppins(
+              fontSize: 14,
+              color: Colors.grey[700],
+              height: 1.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAILoadingIndicator() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.smart_toy,
+                color: primaryGreen,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'AI Summary',
+                style: GoogleFonts.poppins(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: kDarkBlue,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF67E83D)),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                'Generating AI summary...',
+                style: GoogleFonts.poppins(
+                  fontSize: 14,
+                  color: Colors.grey[600],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
