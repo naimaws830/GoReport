@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class SavedReport {
@@ -41,8 +40,7 @@ class SavedReport {
   });
 
 
-  factory SavedReport.fromMap(Map<String, dynamic> data) {
-    Random rng=new Random();
+  factory SavedReport.fromMap(Map<String, dynamic> data, {String? docId}) {
     return SavedReport(
         category: data['category'] ?? '',
         createdAt: (data['createdAt'] as Timestamp).toDate(),
@@ -52,7 +50,7 @@ class SavedReport {
         updatedAt: (data['updatedAt'] as Timestamp).toDate(),
         isExpanded: data['isExpanded']??false,
         isSaved: data['isSaved']??false,
-        id:rng.nextInt(100).toString(),
+        id: docId ?? data['id'] ?? '',
         author: data['author']??'',
         downloads: data['downloads']??0,
         visibility: data['visibility']??'Public',

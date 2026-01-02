@@ -101,7 +101,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
           .doc(user.uid)
           .collection('saved_reports')
           .get();
-      
+
       return snapshot.docs.map((doc) => doc.id).toList();
     } catch (e) {
       debugPrint("Error fetching saved IDs: $e");
@@ -115,7 +115,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
       // 1. Fetch All Public Reports
       final querySnapshot = await db.collection("reports").get();
       List<SavedReport> result = querySnapshot.docs
-          .map((doc) => SavedReport.fromMap(doc.data()))
+          .map((doc) => SavedReport.fromMap(doc.data(), docId: doc.id))
           .toList();
 
       // 2. Fetch User's Saved IDs (Persistence Check)
@@ -129,6 +129,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
           report.isSaved = false;
         }
       }
+
 
       // 4. SORT: Latest to Previous (Descending Date)
       result.sort((a, b) {
@@ -161,7 +162,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
   // --- LOGIC: PERSISTENT TOGGLE SAVE ---
   Future<void> _toggleSaveReport(String reportId) async {
     final user = FirebaseAuth.instance.currentUser;
-    
+
     // 1. Update UI Immediately (Optimistic Update)
     setState(() {
       int index = _allReports.indexWhere((r) => r.id == reportId);
@@ -436,8 +437,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
             displayList.isEmpty
                 ? const SliverToBoxAdapter(
                     child: Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(50),
+                      child: Padding(padding: EdgeInsets.all(50),
                         child: Text("No reports match your filters"),
                       ),
                     ),
@@ -525,17 +525,17 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
 class _FeaturedReportCard extends StatelessWidget {
   final SavedReport report;
   const _FeaturedReportCard({required this.report});
-  
+
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(20),
-      height: 200, 
+      height: 200,
       decoration: BoxDecoration(
         color: AppColors.darkBlue,
         borderRadius: BorderRadius.circular(20),
         image: DecorationImage(
-          image: const NetworkImage("https://www.transparenttextures.com/patterns/cubes.png"), 
+          image: const NetworkImage("https://www.transparenttextures.com/patterns/cubes.png"),
           colorFilter: ColorFilter.mode(Colors.black.withOpacity(0.05), BlendMode.dstATop),
           fit: BoxFit.cover,
         ),
@@ -561,7 +561,7 @@ class _FeaturedReportCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  report.category.toUpperCase(), 
+                  report.category.toUpperCase(),
                   style: GoogleFonts.poppins(color: AppColors.primaryGreen, fontSize: 10, fontWeight: FontWeight.bold),
                 ),
               ),
@@ -722,7 +722,7 @@ class _ReportCard extends StatelessWidget {
               ),
             ),
           ),
-          
+
           AnimatedCrossFade(
             firstChild: const SizedBox.shrink(),
             secondChild: Column(
@@ -778,7 +778,7 @@ class _ReportCard extends StatelessWidget {
 
   String _formatDate(dynamic date) {
     if (date == null) return '';
-    if (date is String) return date.split(' ')[0]; 
+    if (date is String) return date.split(' ')[0];
     return date.toString();
   }
 
@@ -852,9 +852,9 @@ class _StatIcon extends StatelessWidget {
 class _WelcomeHeader extends StatelessWidget {
   final String greeting;
   final String userName;
-  
+
   const _WelcomeHeader({required this.greeting, required this.userName});
-  
+
   @override
   Widget build(BuildContext context) {
     return Row(
