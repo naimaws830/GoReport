@@ -6,6 +6,8 @@ import 'package:printing/printing.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:go_report/services/ai_summary_services.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 // --- COLORS ---
 const Color primaryGreen = Color(0xFF67E83D);
@@ -23,8 +25,6 @@ class PublicPreviewReportScreen extends StatefulWidget {
 }
 
 class _PublicPreviewReportScreenState extends State<PublicPreviewReportScreen> {
-  int _currentPage = 1;
-  int _totalPages = 8;
   bool _isSaved = false;
   String? _aiSummary;
   bool _isLoadingAISummary = false;
@@ -33,8 +33,290 @@ class _PublicPreviewReportScreenState extends State<PublicPreviewReportScreen> {
   void initState() {
     super.initState();
     _isSaved = widget.report.isSaved ?? false;
-    _totalPages = widget.report.pages ?? 8;
     _generateAISummary();
+  }
+
+  Future<pw.Document> _generatePdfDocument() async {
+    final pdf = pw.Document();
+
+    // Title Page
+    pdf.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        build: (pw.Context context) {
+          return pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Text(
+                widget.report.reportTitle ?? 'Report',
+                style: pw.TextStyle(
+                  fontSize: 28,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.blue900,
+                ),
+              ),
+              pw.SizedBox(height: 8),
+              pw.Container(
+                height: 4,
+                width: 100,
+                color: PdfColors.green,
+              ),
+              pw.SizedBox(height: 30),
+              pw.Row(
+                children: [
+                  pw.Icon(const pw.IconData(0xe7fd), size: 16, color: PdfColors.grey700),
+                  pw.SizedBox(width: 8),
+                  pw.Text('Author: ${widget.report.author ?? 'Unknown'}',
+                      style: const pw.TextStyle(fontSize: 12, color: PdfColors.grey700)),
+                ],
+              ),
+              pw.SizedBox(height: 8),
+              pw.Row(
+                children: [
+                  pw.Icon(const pw.IconData(0xe878), size: 16, color: PdfColors.grey700),
+                  pw.SizedBox(width: 8),
+                  pw.Text('Created: ${widget.report.createdAt.toString().split(' ')[0]}',
+                      style: const pw.TextStyle(fontSize: 12, color: PdfColors.grey700)),
+                ],
+              ),
+              pw.SizedBox(height: 8),
+              pw.Row(
+                children: [
+                  pw.Icon(const pw.IconData(0xe8d2), size: 16, color: PdfColors.grey700),
+                  pw.SizedBox(width: 8),
+                  pw.Text('Category: ${widget.report.category}',
+                      style: const pw.TextStyle(fontSize: 12, color: PdfColors.grey700)),
+                ],
+              ),
+              pw.SizedBox(height: 8),
+              pw.Row(
+                children: [
+                  pw.Icon(const pw.IconData(0xe8d3), size: 16, color: PdfColors.grey700),
+                  pw.SizedBox(width: 8),
+                  pw.Text('Status: ${widget.report.status ?? 'N/A'}',
+                      style: const pw.TextStyle(fontSize: 12, color: PdfColors.grey700)),
+                ],
+              ),
+              pw.SizedBox(height: 40),
+              pw.Divider(),
+              pw.SizedBox(height: 20),
+              pw.Text(
+                'Executive Summary',
+                style: pw.TextStyle(
+                  fontSize: 18,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.blue900,
+                ),
+              ),
+              pw.SizedBox(height: 12),
+              pw.Text(
+                widget.report.summary ?? 'No summary available',
+                style: const pw.TextStyle(fontSize: 12, color: PdfColors.grey800),
+                textAlign: pw.TextAlign.justify,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    // Objectives Page
+    if (widget.report.objectives.isNotEmpty) {
+      pdf.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat.a4,
+          build: (pw.Context context) {
+            return pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  'Objectives',
+                  style: pw.TextStyle(
+                    fontSize: 22,
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.blue900,
+                  ),
+                ),
+                pw.SizedBox(height: 8),
+                pw.Container(
+                  height: 3,
+                  width: 80,
+                  color: PdfColors.green,
+                ),
+                pw.SizedBox(height: 20),
+                ...widget.report.objectives.asMap().entries.map((entry) {
+                  return pw.Padding(
+                    padding: const pw.EdgeInsets.only(bottom: 12),
+                    child: pw.Row(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Container(
+                          width: 24,
+                          height: 24,
+                          decoration: pw.BoxDecoration(
+                            color: PdfColors.green200,
+                            borderRadius: pw.BorderRadius.circular(12),
+                          ),
+                          child: pw.Center(
+                            child: pw.Text(
+                              '${entry.key + 1}',
+                              style: pw.TextStyle(
+                                fontSize: 10,
+                                fontWeight: pw.FontWeight.bold,
+                                color: PdfColors.blue900,
+                              ),
+                            ),
+                          ),
+                        ),
+                        pw.SizedBox(width: 12),
+                        pw.Expanded(
+                          child: pw.Text(
+                            entry.value,
+                            style: const pw.TextStyle(
+                              fontSize: 12,
+                              color: PdfColors.grey800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ],
+            );
+          },
+        ),
+      );
+    }
+
+    // Activities Pages
+    if (widget.report.activities.isNotEmpty) {
+      final activitiesPerPage = 6;
+      final totalActivityPages = (widget.report.activities.length / activitiesPerPage).ceil();
+
+      for (var pageIndex = 0; pageIndex < totalActivityPages; pageIndex++) {
+        final startIndex = pageIndex * activitiesPerPage;
+        final endIndex = (startIndex + activitiesPerPage > widget.report.activities.length)
+            ? widget.report.activities.length
+            : startIndex + activitiesPerPage;
+        final pageActivities = widget.report.activities.sublist(startIndex, endIndex);
+
+        pdf.addPage(
+          pw.Page(
+            pageFormat: PdfPageFormat.a4,
+            build: (pw.Context context) {
+              return pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    pageIndex == 0 ? 'Activities' : 'Activities (Continued)',
+                    style: pw.TextStyle(
+                      fontSize: 22,
+                      fontWeight: pw.FontWeight.bold,
+                      color: PdfColors.blue900,
+                    ),
+                  ),
+                  pw.SizedBox(height: 8),
+                  pw.Container(
+                    height: 3,
+                    width: 80,
+                    color: PdfColors.green,
+                  ),
+                  pw.SizedBox(height: 20),
+                  ...pageActivities.map((activity) {
+                    return pw.Container(
+                      margin: const pw.EdgeInsets.only(bottom: 16),
+                      padding: const pw.EdgeInsets.all(12),
+                      decoration: pw.BoxDecoration(
+                        border: pw.Border.all(color: PdfColors.grey300),
+                        borderRadius: pw.BorderRadius.circular(8),
+                      ),
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Row(
+                            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                            children: [
+                              pw.Text(
+                                activity['name'] ?? 'Activity',
+                                style: pw.TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: pw.FontWeight.bold,
+                                  color: PdfColors.blue900,
+                                ),
+                              ),
+                              pw.Text(
+                                activity['date'] ?? '',
+                                style: const pw.TextStyle(
+                                  fontSize: 10,
+                                  color: PdfColors.grey600,
+                                ),
+                              ),
+                            ],
+                          ),
+                          pw.SizedBox(height: 8),
+                          pw.Text(
+                            activity['description'] ?? 'No description available',
+                            style: const pw.TextStyle(
+                              fontSize: 11,
+                              color: PdfColors.grey700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                ],
+              );
+            },
+          ),
+        );
+      }
+    }
+
+    // Footer Page
+    pdf.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        build: (pw.Context context) {
+          return pw.Center(
+            child: pw.Column(
+              mainAxisAlignment: pw.MainAxisAlignment.center,
+              children: [
+                pw.Divider(),
+                pw.SizedBox(height: 20),
+                pw.Text(
+                  'Generated by GoReport',
+                  style: pw.TextStyle(
+                    fontSize: 16,
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.blue900,
+                  ),
+                ),
+                pw.SizedBox(height: 8),
+                pw.Text(
+                  'https://goreport.app',
+                  style: const pw.TextStyle(
+                    fontSize: 12,
+                    color: PdfColors.grey,
+                  ),
+                ),
+                pw.SizedBox(height: 20),
+                pw.Text(
+                  'Downloads: ${widget.report.downloads ?? 0}',
+                  style: const pw.TextStyle(
+                    fontSize: 10,
+                    color: PdfColors.grey600,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+
+    return pdf;
   }
 
   Future<void> _generateAISummary() async {
@@ -61,17 +343,61 @@ class _PublicPreviewReportScreenState extends State<PublicPreviewReportScreen> {
     }
   }
 
-  void _toggleSave() {
+  Future<void> _toggleSave() async {
+    final user = FirebaseAuth.instance.currentUser;
+
+    // 1. Update UI Immediately (Optimistic Update)
     setState(() {
       _isSaved = !_isSaved;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(_isSaved ? 'Report saved' : 'Report removed from saved'),
-        duration: const Duration(seconds: 2),
-        backgroundColor: kDarkBlue,
-      ),
-    );
+
+    // 2. Update Firestore Background
+    if (user != null) {
+      final docRef = FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('saved_reports')
+          .doc(widget.report.id);
+
+      try {
+        if (_isSaved) {
+          // Add to saved_reports subcollection
+          await docRef.set({
+            'savedAt': FieldValue.serverTimestamp(),
+            'reportId': widget.report.id
+          });
+        } else {
+          // Remove from saved_reports subcollection
+          await docRef.delete();
+        }
+
+        // Show success feedback
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(_isSaved ? 'Report saved' : 'Report removed from saved'),
+              duration: const Duration(seconds: 2),
+              backgroundColor: kDarkBlue,
+            ),
+          );
+        }
+      } catch (e) {
+        debugPrint("Error updating saved status: $e");
+        // Revert UI on error
+        if (mounted) {
+          setState(() {
+            _isSaved = !_isSaved;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Failed to update saved status'),
+              duration: Duration(seconds: 2),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    }
   }
 
   void _downloadReport() {
@@ -91,7 +417,7 @@ class _PublicPreviewReportScreenState extends State<PublicPreviewReportScreen> {
       final String reportTitle = widget.report.reportTitle ?? 'Report';
       final String reportAuthor = widget.report.author ?? 'Unknown';
       final String reportDescription = widget.report.summary ?? 'No description available';
-      
+
       // Mock URL generation (Replace with your actual website/deep link scheme later)
       final String reportUrl = 'https://goreport.app/view/$reportId';
 
@@ -270,7 +596,7 @@ Shared via GoReport
             const SizedBox(height: 24),
             _buildDocumentPreview(),
             const SizedBox(height: 20),
-            _buildTags(),
+            _buildInfoBox(),
           ],
         ),
       ),
@@ -421,6 +747,7 @@ Shared via GoReport
 
   Widget _buildDocumentPreview() {
     return Container(
+      height: 450,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -436,178 +763,39 @@ Shared via GoReport
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Document Preview',
-                  style: GoogleFonts.poppins(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: kDarkBlue,
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: primaryGreen.withOpacity(0.2),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    'Page 1 of $_totalPages',
-                    style: GoogleFonts.poppins(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: kDarkBlue,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Divider(height: 1, color: Colors.grey[200]),
-          Container(
-            height: 400,
-            padding: const EdgeInsets.all(20),
-            child: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.description_outlined,
-                    size: 80,
-                    color: Colors.grey[300],
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Document Preview',
-                    style: GoogleFonts.poppins(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.grey[600],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Click download to view full document',
-                    style: GoogleFonts.poppins(
-                      fontSize: 13,
-                      color: Colors.grey[500],
-                    ),
-                  ),
-                ],
+            child: Text(
+              'Document Preview',
+              style: GoogleFonts.poppins(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: kDarkBlue,
               ),
             ),
           ),
           Divider(height: 1, color: Colors.grey[200]),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                IconButton(
-                  onPressed: _currentPage > 1
-                      ? () {
-                          setState(() {
-                            _currentPage--;
-                          });
-                        }
-                      : null,
-                  icon: const Icon(Icons.chevron_left),
-                  color: kDarkBlue,
-                  disabledColor: Colors.grey[300],
-                ),
-                const SizedBox(width: 12),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: kLightBg,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    '$_currentPage',
-                    style: GoogleFonts.poppins(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: kDarkBlue,
-                    ),
-                  ),
-                ),
-                Text(
-                  ' / $_totalPages',
-                  style: GoogleFonts.poppins(
-                    fontSize: 14,
-                    color: Colors.grey[600],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                IconButton(
-                  onPressed: _currentPage < _totalPages
-                      ? () {
-                          setState(() {
-                            _currentPage++;
-                          });
-                        }
-                      : null,
-                  icon: const Icon(Icons.chevron_right),
-                  color: kDarkBlue,
-                  disabledColor: Colors.grey[300],
-                ),
-              ],
+          Expanded(
+            child: ClipRRect(
+              borderRadius: const BorderRadius.only(
+                bottomLeft: Radius.circular(12),
+                bottomRight: Radius.circular(12),
+              ),
+              child: PdfPreview(
+                build: (format) async {
+                  final doc = await _generatePdfDocument();
+                  return doc.save();
+                },
+                canChangePageFormat: false,
+                canChangeOrientation: false,
+                canDebug: false,
+                allowPrinting: false,
+                allowSharing: false,
+                initialPageFormat: PdfPageFormat.a4,
+                pdfFileName: '${widget.report.reportTitle}.pdf',
+              ),
             ),
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildTags() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Tags',
-          style: GoogleFonts.poppins(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: kDarkBlue,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            _buildTag('Report', Colors.green[100]!, Colors.green[700]!),
-            const SizedBox(width: 8),
-            _buildTag('Q4 2024', Colors.yellow[100]!, Colors.yellow[800]!),
-            const SizedBox(width: 8),
-            _buildTag('Published', Colors.orange[100]!, Colors.orange[700]!),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: Colors.blue[50],
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.info_outline, color: kBlue, size: 20),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Annual Report',
-                  style: GoogleFonts.poppins(
-                    fontSize: 13,
-                    color: kDarkBlue,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 
@@ -721,20 +909,28 @@ Shared via GoReport
     );
   }
 
-  Widget _buildTag(String label, Color bgColor, Color textColor) {
+  Widget _buildInfoBox() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(16),
+        color: Colors.blue[50],
+        borderRadius: BorderRadius.circular(8),
       ),
-      child: Text(
-        label,
-        style: GoogleFonts.poppins(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: textColor,
-        ),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline, color: kBlue, size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Annual Report',
+              style: GoogleFonts.poppins(
+                fontSize: 13,
+                color: kDarkBlue,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
