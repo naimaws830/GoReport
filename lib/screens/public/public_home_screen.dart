@@ -161,7 +161,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
   // --- LOGIC: PERSISTENT TOGGLE SAVE ---
   Future<void> _toggleSaveReport(String reportId) async {
     final user = FirebaseAuth.instance.currentUser;
-    
+    print(user);
     // 1. Update UI Immediately (Optimistic Update)
     setState(() {
       int index = _allReports.indexWhere((r) => r.id == reportId);
@@ -172,7 +172,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
 
     // 2. Update Firestore Background
     if (user != null) {
-      final docRef = FirebaseFirestore.instance
+      final docRef = db
           .collection('users')
           .doc(user.uid)
           .collection('saved_reports')
@@ -451,6 +451,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
                           return _ReportCard(
                             report: report,
                             onToggleSave: () {
+                              print(report.id);
                               _toggleSaveReport(report.id); // Triggers DB Update
                               bool isSaved = report.isSaved;
                               ScaffoldMessenger.of(context).clearSnackBars();
