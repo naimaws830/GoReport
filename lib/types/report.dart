@@ -43,13 +43,19 @@ class SavedReport {
     Map<String, dynamic> data, {
     required String documentId,
   }) {
+    DateTime parseDate(dynamic value) {
+      if (value is Timestamp) return value.toDate();
+      if (value is String) return DateTime.parse(value);
+      return DateTime.now();
+    }
+
     return SavedReport(
       category: data['category'] ?? '',
-      createdAt: (data['createdAt'] as Timestamp).toDate(),
+      createdAt: parseDate(data['createdAt']),
       reportTitle: data['reportTitle'] ?? '',
       status: data['status'] ?? '',
       summary: data['summary'] ?? '',
-      updatedAt: (data['updatedAt'] as Timestamp).toDate(),
+      updatedAt: parseDate(data['updatedAt']),
       isExpanded: data['isExpanded'] ?? false,
       isSaved: data['isSaved'] ?? false,
       id: documentId,
