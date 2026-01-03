@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class SavedReport {
@@ -27,40 +26,41 @@ class SavedReport {
     required this.status,
     required this.summary,
     required this.updatedAt,
-    this.isExpanded=false,
-    this.isSaved=false,
+    this.isExpanded = false,
+    this.isSaved = false,
     required this.id,
     required this.author,
     required this.downloads,
     required this.visibility,
     required this.pages,
-    this.isFeatured=false,
+    this.isFeatured = false,
     this.aiSummary,
     this.objectives = const [],
     this.activities = const [],
   });
 
-
-  factory SavedReport.fromMap(Map<String, dynamic> data) {
-    Random rng=new Random();
+  factory SavedReport.fromMap(
+    Map<String, dynamic> data, {
+    required String documentId,
+  }) {
     return SavedReport(
-        category: data['category'] ?? '',
-        createdAt: (data['createdAt'] as Timestamp).toDate(),
-        reportTitle: data['reportTitle'] ?? '',
-        status: data['status'] ?? '',
-        summary: data['summary'] ?? '',
-        updatedAt: (data['updatedAt'] as Timestamp).toDate(),
-        isExpanded: data['isExpanded']??false,
-        isSaved: data['isSaved']??false,
-        id:rng.nextInt(100).toString(),
-        author: data['author']??'',
-        downloads: data['downloads']??0,
-        visibility: data['visibility']??'Public',
-        pages: data['pages']??0,
-        isFeatured: data['isFeatured']??false,
-        aiSummary: data['aiSummary'],
-        objectives: List<String>.from(data['objectives'] ?? []),
-        activities: List<Map<String, dynamic>>.from(data['activities'] ?? []),
+      category: data['category'] ?? '',
+      createdAt: (data['createdAt'] as Timestamp).toDate(),
+      reportTitle: data['reportTitle'] ?? '',
+      status: data['status'] ?? '',
+      summary: data['summary'] ?? '',
+      updatedAt: (data['updatedAt'] as Timestamp).toDate(),
+      isExpanded: data['isExpanded'] ?? false,
+      isSaved: data['isSaved'] ?? false,
+      id: documentId,
+      author: data['author'] ?? '',
+      downloads: data['downloads'] ?? 0,
+      visibility: data['visibility'] ?? 'Public',
+      pages: data['pages'] ?? 0,
+      isFeatured: data['isFeatured'] ?? false,
+      aiSummary: data['aiSummary'],
+      objectives: List<String>.from(data['objectives'] ?? []),
+      activities: List<Map<String, dynamic>>.from(data['activities'] ?? []),
     );
   }
 }

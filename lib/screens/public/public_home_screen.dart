@@ -31,21 +31,21 @@ class PublicHomeScreen extends StatefulWidget {
 
 class _PublicHomeScreenState extends State<PublicHomeScreen> {
   int _selectedIndex = 0;
-  
+
   // Filtering State
   String _searchQuery = '';
-  String _selectedCategory = 'All'; 
+  String _selectedCategory = 'All';
   final TextEditingController _searchController = TextEditingController();
-  
+
   Key _listKey = UniqueKey();
-  
+
   // Data State
   List<SavedReport> _allReports = [];
-  List<String> _categories = ['All']; 
+  List<String> _categories = ['All'];
   bool _isLoading = true;
 
   // --- USER & GREETING STATE ---
-  String _userName = 'User'; 
+  String _userName = 'User';
   String _greeting = 'Hello';
 
   @override
@@ -58,13 +58,15 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
   // --- LOGIC: FETCH USER & GREETING ---
   Future<void> _loadUserData() async {
     final hour = DateTime.now().hour;
-    String timeGreeting = (hour < 12) ? 'Good Morning' 
-                        : (hour < 17) ? 'Good Afternoon' 
-                        : 'Good Evening';
+    String timeGreeting = (hour < 12)
+        ? 'Good Morning'
+        : (hour < 17)
+        ? 'Good Afternoon'
+        : 'Good Evening';
 
     String name = 'User';
     final user = FirebaseAuth.instance.currentUser;
-    
+
     if (user != null) {
       try {
         DocumentSnapshot userDoc = await FirebaseFirestore.instance
@@ -74,8 +76,8 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
 
         if (userDoc.exists) {
           final data = userDoc.data() as Map<String, dynamic>;
-          name = data['fullName'] ?? data['name'] ?? 'User'; 
-          if (name.contains(' ')) name = name.split(' ')[0]; 
+          name = data['fullName'] ?? data['name'] ?? 'User';
+          if (name.contains(' ')) name = name.split(' ')[0];
         }
       } catch (e) {
         debugPrint("Error fetching user name: $e");
@@ -101,7 +103,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
           .doc(user.uid)
           .collection('saved_reports')
           .get();
-      
+
       return snapshot.docs.map((doc) => doc.id).toList();
     } catch (e) {
       debugPrint("Error fetching saved IDs: $e");
@@ -115,7 +117,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
       // 1. Fetch All Public Reports
       final querySnapshot = await db.collection("reports").get();
       List<SavedReport> result = querySnapshot.docs
-          .map((doc) => SavedReport.fromMap(doc.data()))
+          .map((doc) => SavedReport.fromMap(doc.data(), documentId: doc.id))
           .toList();
 
       // 2. Fetch User's Saved IDs (Persistence Check)
@@ -184,12 +186,14 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
       try {
         if (isNowSaved) {
           // Add to saved_reports subcollection
+          print("Saving report to Firestore...");
           await docRef.set({
             'savedAt': FieldValue.serverTimestamp(),
-            'reportId': reportId
+            'reportId': reportId,
           });
         } else {
           // Remove from saved_reports subcollection
+          print("Deleting report from Firestore...");
           await docRef.delete();
         }
       } catch (e) {
@@ -203,7 +207,8 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
     setState(() {
       int index = _allReports.indexWhere((r) => r.id == reportId);
       if (index != -1) {
-        _allReports[index].isExpanded = !(_allReports[index].isExpanded ?? false);
+        _allReports[index].isExpanded =
+            !(_allReports[index].isExpanded ?? false);
       }
     });
   }
@@ -212,10 +217,11 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
   List<SavedReport> get _filteredReports {
     List<SavedReport> sourceList = _allReports;
     return sourceList.where((report) {
-      bool categoryMatches = _selectedCategory == 'All' || 
-                             report.category == _selectedCategory;
+      bool categoryMatches =
+          _selectedCategory == 'All' || report.category == _selectedCategory;
       String search = _searchQuery.toLowerCase();
-      bool searchMatches = _searchQuery.isEmpty ||
+      bool searchMatches =
+          _searchQuery.isEmpty ||
           report.reportTitle.toString().toLowerCase().contains(search) ||
           report.author.toString().toLowerCase().contains(search) ||
           report.status.toString().toLowerCase().contains(search);
@@ -230,7 +236,9 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
 
   List<SavedReport> get _displayList {
     List<SavedReport> filtered = _filteredReports;
-    if (_searchQuery.isEmpty && _selectedCategory == 'All' && filtered.isNotEmpty) {
+    if (_searchQuery.isEmpty &&
+        _selectedCategory == 'All' &&
+        filtered.isNotEmpty) {
       return filtered.sublist(1);
     }
     return filtered;
@@ -244,8 +252,10 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.lightBg,
-      body: _isLoading 
-          ? const Center(child: CircularProgressIndicator(color: AppColors.primaryGreen))
+      body: _isLoading
+          ? const Center(
+              child: CircularProgressIndicator(color: AppColors.primaryGreen),
+            )
           : _buildBody(),
       bottomNavigationBar: _buildBottomNavigation(),
     );
@@ -258,7 +268,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
       case 1:
         final savedItems = _allReports.where((r) => r.isSaved == true).toList();
         return PublicSavedReportsScreen(
-          savedReports: savedItems, 
+          savedReports: savedItems,
           onToggleSave: (id) {
             _toggleSaveReport(id);
             ScaffoldMessenger.of(context).clearSnackBars();
@@ -285,7 +295,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
 
     return RefreshIndicator(
       onRefresh: () async {
-        _loadUserData(); 
+        _loadUserData();
         await getReports();
         setState(() => _listKey = UniqueKey());
       },
@@ -301,18 +311,15 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _WelcomeHeader(
-                      greeting: _greeting,
-                      userName: _userName,
-                    ),
+                    _WelcomeHeader(greeting: _greeting, userName: _userName),
                     const SizedBox(height: 20),
                     _SearchBar(
-                      controller: _searchController, 
+                      controller: _searchController,
                       onChanged: (val) => setState(() => _searchQuery = val),
                       onClear: () {
                         _searchController.clear();
                         setState(() => _searchQuery = '');
-                      }
+                      },
                     ),
                   ],
                 ),
@@ -342,11 +349,21 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
                       selectedColor: AppColors.primaryGreen,
                       backgroundColor: Colors.white,
                       labelStyle: GoogleFonts.poppins(
-                        color: isSelected ? AppColors.darkBlue : Colors.grey[600],
-                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                        color: isSelected
+                            ? AppColors.darkBlue
+                            : Colors.grey[600],
+                        fontWeight: isSelected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
                       ),
-                      side: BorderSide(color: isSelected ? Colors.transparent : Colors.grey[200]!),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                      side: BorderSide(
+                        color: isSelected
+                            ? Colors.transparent
+                            : Colors.grey[200]!,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
                       showCheckmark: false,
                     );
                   },
@@ -357,7 +374,9 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
             const SliverToBoxAdapter(child: SizedBox(height: 20)),
 
             // 3. Featured Section
-            if (_searchQuery.isEmpty && _selectedCategory == 'All' && topReport != null)
+            if (_searchQuery.isEmpty &&
+                _selectedCategory == 'All' &&
+                topReport != null)
               SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -368,7 +387,7 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Featured Report', 
+                            'Featured Report',
                             style: GoogleFonts.poppins(
                               fontSize: 18,
                               fontWeight: FontWeight.w600,
@@ -376,10 +395,23 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
                             ),
                           ),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(color: Colors.red[50], borderRadius: BorderRadius.circular(5)),
-                            child: Text("NEW", style: GoogleFonts.poppins(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.red)),
-                          )
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.red[50],
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              "NEW",
+                              style: GoogleFonts.poppins(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.red,
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -388,12 +420,15 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 20),
                       child: GestureDetector(
                         onTap: () {
-                           Navigator.push(
+                          Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (context) => PublicPreviewReportScreen(report: topReport)),
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  PublicPreviewReportScreen(report: topReport),
+                            ),
                           );
                         },
-                        child: _FeaturedReportCard(report: topReport)
+                        child: _FeaturedReportCard(report: topReport),
                       ),
                     ),
                     const SizedBox(height: 24),
@@ -404,12 +439,17 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
             // 4. Results Header
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 10,
+                ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      _selectedCategory == 'All' ? 'Recent Updates' : '$_selectedCategory Reports',
+                      _selectedCategory == 'All'
+                          ? 'Recent Updates'
+                          : '$_selectedCategory Reports',
                       style: GoogleFonts.poppins(
                         fontSize: 18,
                         fontWeight: FontWeight.w600,
@@ -417,16 +457,22 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.grey[200],
-                        borderRadius: BorderRadius.circular(8)
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         '${displayList.length} found',
-                        style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey[600]),
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          color: Colors.grey[600],
+                        ),
                       ),
-                    )
+                    ),
                   ],
                 ),
               ),
@@ -445,33 +491,34 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
                 : SliverPadding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     sliver: SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) {
-                          final report = displayList[index];
-                          return _ReportCard(
-                            report: report,
-                            onToggleSave: () {
-                              print(report.id);
-                              _toggleSaveReport(report.id); // Triggers DB Update
-                              bool isSaved = report.isSaved;
-                              ScaffoldMessenger.of(context).clearSnackBars();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(isSaved ? "Saved to collection" : "Removed from collection"),
-                                  backgroundColor: AppColors.darkBlue,
-                                  duration: const Duration(seconds: 1),
-                                  behavior: SnackBarBehavior.floating,
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        final report = displayList[index];
+                        return _ReportCard(
+                          report: report,
+                          onToggleSave: () {
+                            print(report.id);
+                            _toggleSaveReport(report.id); // Triggers DB Update
+                            bool isSaved = report.isSaved;
+                            ScaffoldMessenger.of(context).clearSnackBars();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  isSaved
+                                      ? "Saved to collection"
+                                      : "Removed from collection",
                                 ),
-                              );
-                            },
-                            onToggleExpand: () => _toggleExpandReport(report.id),
-                          );
-                        },
-                        childCount: displayList.length,
-                      ),
+                                backgroundColor: AppColors.darkBlue,
+                                duration: const Duration(seconds: 1),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          },
+                          onToggleExpand: () => _toggleExpandReport(report.id),
+                        );
+                      }, childCount: displayList.length),
                     ),
                   ),
-            
+
             // Bottom Padding
             const SliverToBoxAdapter(child: SizedBox(height: 30)),
           ],
@@ -499,22 +546,39 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
         unselectedItemColor: Colors.grey[400],
         type: BottomNavigationBarType.fixed,
         showUnselectedLabels: true,
-        selectedLabelStyle: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 11),
-        unselectedLabelStyle: GoogleFonts.poppins(fontWeight: FontWeight.w400, fontSize: 11),
+        selectedLabelStyle: GoogleFonts.poppins(
+          fontWeight: FontWeight.w600,
+          fontSize: 11,
+        ),
+        unselectedLabelStyle: GoogleFonts.poppins(
+          fontWeight: FontWeight.w400,
+          fontSize: 11,
+        ),
         items: [
-          const BottomNavigationBarItem(icon: Icon(Icons.dashboard_outlined), label: 'Home'),
+          const BottomNavigationBarItem(
+            icon: Icon(Icons.dashboard_outlined),
+            label: 'Home',
+          ),
           BottomNavigationBarItem(
-              icon: Badge(
-                isLabelVisible: _savedCount > 0,
-                backgroundColor: AppColors.primaryGreen,
-                label: Text(
-                  '$_savedCount',
-                  style: const TextStyle(color: AppColors.darkBlue, fontWeight: FontWeight.bold, fontSize: 10),
+            icon: Badge(
+              isLabelVisible: _savedCount > 0,
+              backgroundColor: AppColors.primaryGreen,
+              label: Text(
+                '$_savedCount',
+                style: const TextStyle(
+                  color: AppColors.darkBlue,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 10,
                 ),
-                child: const Icon(Icons.bookmark_outline),
               ),
-              label: 'Saved'),
-          const BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: 'Profile'),
+              child: const Icon(Icons.bookmark_outline),
+            ),
+            label: 'Saved',
+          ),
+          const BottomNavigationBarItem(
+            icon: Icon(Icons.person_outline),
+            label: 'Profile',
+          ),
         ],
       ),
     );
@@ -526,18 +590,23 @@ class _PublicHomeScreenState extends State<PublicHomeScreen> {
 class _FeaturedReportCard extends StatelessWidget {
   final SavedReport report;
   const _FeaturedReportCard({required this.report});
-  
+
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(20),
-      height: 200, 
+      height: 200,
       decoration: BoxDecoration(
         color: AppColors.darkBlue,
         borderRadius: BorderRadius.circular(20),
         image: DecorationImage(
-          image: const NetworkImage("https://www.transparenttextures.com/patterns/cubes.png"), 
-          colorFilter: ColorFilter.mode(Colors.black.withOpacity(0.05), BlendMode.dstATop),
+          image: const NetworkImage(
+            "https://www.transparenttextures.com/patterns/cubes.png",
+          ),
+          colorFilter: ColorFilter.mode(
+            Colors.black.withOpacity(0.05),
+            BlendMode.dstATop,
+          ),
           fit: BoxFit.cover,
         ),
         boxShadow: [
@@ -556,14 +625,21 @@ class _FeaturedReportCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  report.category.toUpperCase(), 
-                  style: GoogleFonts.poppins(color: AppColors.primaryGreen, fontSize: 10, fontWeight: FontWeight.bold),
+                  report.category.toUpperCase(),
+                  style: GoogleFonts.poppins(
+                    color: AppColors.primaryGreen,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
               Icon(Icons.star, color: Colors.yellow[700], size: 20),
@@ -587,10 +663,7 @@ class _FeaturedReportCard extends StatelessWidget {
                 report.summary ?? "Tap to read more details about this report.",
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.poppins(
-                  color: Colors.white70,
-                  fontSize: 12,
-                ),
+                style: GoogleFonts.poppins(color: Colors.white70, fontSize: 12),
               ),
             ],
           ),
@@ -598,12 +671,19 @@ class _FeaturedReportCard extends StatelessWidget {
             children: [
               Text(
                 "Read Now",
-                style: GoogleFonts.poppins(color: AppColors.primaryGreen, fontWeight: FontWeight.w600),
+                style: GoogleFonts.poppins(
+                  color: AppColors.primaryGreen,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const SizedBox(width: 5),
-              const Icon(Icons.arrow_forward, color: AppColors.primaryGreen, size: 16),
+              const Icon(
+                Icons.arrow_forward,
+                color: AppColors.primaryGreen,
+                size: 16,
+              ),
             ],
-          )
+          ),
         ],
       ),
     );
@@ -618,7 +698,7 @@ class _ReportCard extends StatelessWidget {
   const _ReportCard({
     required this.report,
     required this.onToggleSave,
-    required this.onToggleExpand
+    required this.onToggleExpand,
   });
 
   @override
@@ -636,14 +716,16 @@ class _ReportCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: isExpanded ? AppColors.primaryGreen.withOpacity(0.1) : Colors.black.withOpacity(0.03),
+            color: isExpanded
+                ? AppColors.primaryGreen.withOpacity(0.1)
+                : Colors.black.withOpacity(0.03),
             blurRadius: isExpanded ? 20 : 10,
             offset: const Offset(0, 4),
           ),
         ],
         border: Border.all(
           color: isExpanded ? AppColors.primaryGreen : Colors.transparent,
-          width: 1.5
+          width: 1.5,
         ),
       ),
       child: Column(
@@ -680,7 +762,10 @@ class _ReportCard extends StatelessWidget {
                             const Spacer(),
                             Text(
                               _formatDate(report.createdAt),
-                              style: GoogleFonts.poppins(fontSize: 11, color: Colors.grey[400]),
+                              style: GoogleFonts.poppins(
+                                fontSize: 11,
+                                color: Colors.grey[400],
+                              ),
                             ),
                           ],
                         ),
@@ -712,7 +797,9 @@ class _ReportCard extends StatelessWidget {
                           padding: const EdgeInsets.all(8.0),
                           child: Icon(
                             isSaved ? Icons.bookmark : Icons.bookmark_border,
-                            color: isSaved ? AppColors.primaryGreen : Colors.grey[400],
+                            color: isSaved
+                                ? AppColors.primaryGreen
+                                : Colors.grey[400],
                             size: 22,
                           ),
                         ),
@@ -723,7 +810,7 @@ class _ReportCard extends StatelessWidget {
               ),
             ),
           ),
-          
+
           AnimatedCrossFade(
             firstChild: const SizedBox.shrink(),
             secondChild: Column(
@@ -734,42 +821,67 @@ class _ReportCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                       Text(
+                      Text(
                         report.summary ?? "No description",
-                        style: GoogleFonts.poppins(fontSize: 13, color: Colors.grey[600], height: 1.5),
+                        style: GoogleFonts.poppins(
+                          fontSize: 13,
+                          color: Colors.grey[600],
+                          height: 1.5,
+                        ),
                       ),
                       const SizedBox(height: 16),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          _StatIcon(Icons.download_rounded, "${report.downloads} DLs"),
-                          _StatIcon(Icons.visibility_outlined, report.visibility),
+                          _StatIcon(
+                            Icons.download_rounded,
+                            "${report.downloads} DLs",
+                          ),
+                          _StatIcon(
+                            Icons.visibility_outlined,
+                            report.visibility,
+                          ),
                           SizedBox(
                             height: 36,
                             child: ElevatedButton(
                               onPressed: () {
                                 Navigator.push(
                                   context,
-                                  MaterialPageRoute(builder: (context) => PublicPreviewReportScreen(report: report)),
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        PublicPreviewReportScreen(
+                                          report: report,
+                                        ),
+                                  ),
                                 );
                               },
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: AppColors.darkBlue,
                                 foregroundColor: Colors.white,
                                 elevation: 0,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
                               ),
-                              child: Text("View", style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600)),
+                              child: Text(
+                                "View",
+                                style: GoogleFonts.poppins(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                             ),
-                          )
+                          ),
                         ],
-                      )
+                      ),
                     ],
                   ),
                 ),
               ],
             ),
-            crossFadeState: isExpanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+            crossFadeState: isExpanded
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
             duration: const Duration(milliseconds: 250),
           ),
         ],
@@ -779,27 +891,37 @@ class _ReportCard extends StatelessWidget {
 
   String _formatDate(dynamic date) {
     if (date == null) return '';
-    if (date is String) return date.split(' ')[0]; 
+    if (date is String) return date.split(' ')[0];
     return date.toString();
   }
 
   Color _getTypeColor(String type) {
     switch (type) {
-      case 'Financial': return Colors.green;
-      case 'Event': return Colors.purple;
-      case 'Technical': return Colors.orange;
-      case 'HR': return Colors.pink;
-      default: return AppColors.blue;
+      case 'Financial':
+        return Colors.green;
+      case 'Event':
+        return Colors.purple;
+      case 'Technical':
+        return Colors.orange;
+      case 'HR':
+        return Colors.pink;
+      default:
+        return AppColors.blue;
     }
   }
 
   IconData _getTypeIcon(String type) {
     switch (type) {
-      case 'Financial': return Icons.attach_money;
-      case 'Event': return Icons.event;
-      case 'Technical': return Icons.terminal;
-      case 'HR': return Icons.people_outline;
-      default: return Icons.folder_open;
+      case 'Financial':
+        return Icons.attach_money;
+      case 'Event':
+        return Icons.event;
+      case 'Technical':
+        return Icons.terminal;
+      case 'HR':
+        return Icons.people_outline;
+      default:
+        return Icons.folder_open;
     }
   }
 }
@@ -812,11 +934,18 @@ class _StatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     Color color;
     switch (status) {
-      case 'Published': color = Colors.green; break;
+      case 'Published':
+        color = Colors.green;
+        break;
       case 'Ongoing':
-      case 'Progress': color = AppColors.blue; break;
-      case 'Draft': color = Colors.orange; break;
-      default: color = Colors.grey;
+      case 'Progress':
+        color = AppColors.blue;
+        break;
+      case 'Draft':
+        color = Colors.orange;
+        break;
+      default:
+        color = Colors.grey;
     }
 
     return Container(
@@ -827,7 +956,11 @@ class _StatusBadge extends StatelessWidget {
       ),
       child: Text(
         status.toUpperCase(),
-        style: GoogleFonts.poppins(fontSize: 10, fontWeight: FontWeight.w700, color: color),
+        style: GoogleFonts.poppins(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
       ),
     );
   }
@@ -844,7 +977,14 @@ class _StatIcon extends StatelessWidget {
       children: [
         Icon(icon, size: 16, color: Colors.grey[400]),
         const SizedBox(width: 6),
-        Text(text, style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey[600], fontWeight: FontWeight.w500)),
+        Text(
+          text,
+          style: GoogleFonts.poppins(
+            fontSize: 12,
+            color: Colors.grey[600],
+            fontWeight: FontWeight.w500,
+          ),
+        ),
       ],
     );
   }
@@ -853,9 +993,9 @@ class _StatIcon extends StatelessWidget {
 class _WelcomeHeader extends StatelessWidget {
   final String greeting;
   final String userName;
-  
+
   const _WelcomeHeader({required this.greeting, required this.userName});
-  
+
   @override
   Widget build(BuildContext context) {
     return Row(
@@ -864,15 +1004,28 @@ class _WelcomeHeader extends StatelessWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('$greeting, $userName', style: GoogleFonts.poppins(fontSize: 16, color: Colors.grey[600])),
-            Text('Discover Reports', style: GoogleFonts.poppins(fontSize: 26, fontWeight: FontWeight.bold, color: AppColors.darkBlue)),
+            Text(
+              '$greeting, $userName',
+              style: GoogleFonts.poppins(fontSize: 16, color: Colors.grey[600]),
+            ),
+            Text(
+              'Discover Reports',
+              style: GoogleFonts.poppins(
+                fontSize: 26,
+                fontWeight: FontWeight.bold,
+                color: AppColors.darkBlue,
+              ),
+            ),
           ],
         ),
         CircleAvatar(
           backgroundColor: Colors.grey[200],
           radius: 24,
-          child: const Icon(Icons.notifications_outlined, color: AppColors.darkBlue),
-        )
+          child: const Icon(
+            Icons.notifications_outlined,
+            color: AppColors.darkBlue,
+          ),
+        ),
       ],
     );
   }
@@ -883,7 +1036,11 @@ class _SearchBar extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final VoidCallback onClear;
 
-  const _SearchBar({required this.controller, required this.onChanged, required this.onClear});
+  const _SearchBar({
+    required this.controller,
+    required this.onChanged,
+    required this.onClear,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -901,10 +1058,17 @@ class _SearchBar extends StatelessWidget {
           hintStyle: GoogleFonts.poppins(color: Colors.grey[400], fontSize: 14),
           prefixIcon: Icon(Icons.search, color: Colors.grey[400]),
           suffixIcon: controller.text.isNotEmpty
-              ? IconButton(icon: const Icon(Icons.clear, size: 18), color: Colors.grey[400], onPressed: onClear)
+              ? IconButton(
+                  icon: const Icon(Icons.clear, size: 18),
+                  color: Colors.grey[400],
+                  onPressed: onClear,
+                )
               : null,
           border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 14,
+          ),
         ),
       ),
     );

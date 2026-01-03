@@ -3,7 +3,7 @@ import 'screens/common/splash_screen.dart';
 import 'services/language_service.dart';
 
 import 'package:firebase_core/firebase_core.dart'; // Add this
-import 'firebase_options.dart';                  // Add this
+import 'firebase_options.dart'; // Add this
 
 void main() async {
   // 1. Ensure Flutter bindings are initialized (Required for async code in main)
@@ -11,7 +11,7 @@ void main() async {
 
   // 2. This starts the connection to your Firebase project.
   await Firebase.initializeApp(
-
+    name: 'GoReport',
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
@@ -35,7 +35,9 @@ class MyApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           title: 'GoReport',
           theme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1E1E2C)),
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: const Color(0xFF1E1E2C),
+            ),
             useMaterial3: true,
           ),
           // 4. Pass the current language code to the splash screen if needed,
