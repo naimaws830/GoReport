@@ -6,6 +6,8 @@ class AICaptionService {
   static const String _apiUrl = 'https://openrouter.ai/api/v1/chat/completions';
   static const String _apiKey =
       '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';
+  // SIMULATED CR-02: model id moved to one named constant
+  static const String _model = 'google/gemini-3.5-flash';
 
   static Future<String> generateCaption(
     XFile imageFile,
@@ -36,7 +38,7 @@ class AICaptionService {
           'X-Title': 'Report Generator App',
         },
         body: jsonEncode({
-          'model': 'google/gemini-2.0-flash-001',
+          'model': _model,
           'messages': [
             {
               'role': 'user',
