@@ -5,12 +5,18 @@ import 'package:http/http.dart' as http;
 class AICaptionService {
   static const String _apiUrl = 'https://openrouter.ai/api/v1/chat/completions';
   static const String _apiKey =
-      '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';
+       String.fromEnvironment('OPENROUTER_API_KEY');
 
   static Future<String> generateCaption(
     XFile imageFile,
     int figureNumber,
   ) async {
+    if (_apiKey.isEmpty) {
+      throw Exception(
+        'OpenRouter API key is missing. '
+        'Run the app with --dart-define=OPENROUTER_API_KEY=YOUR_KEY.',
+      );
+    }
     try {
       final bytes = await imageFile.readAsBytes();
       final base64Image = base64Encode(bytes);
